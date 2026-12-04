@@ -198,7 +198,13 @@ const server = http.createServer((req, res) => {
 });
 
 // ---------- WebSocket ----------
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 256 * 1024 });
+const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
+server.on('upgrade', (req, socket, head) => {
+  const pathname = new URL(req.url, 'http://x').pathname;
+  if (process.env.WS_DEBUG) console.log('upgrade', pathname, req.headers.upgrade, req.headers['sec-websocket-version']);
+  if (pathname !== '/ws') { socket.destroy(); return; }
+  wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+});
 wss.on('connection', (ws, req) => {
   const q = new URL(req.url, 'http://x').searchParams;
   const id = cleanId(q.get('room'));
