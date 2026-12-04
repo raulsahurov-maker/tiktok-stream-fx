@@ -1,0 +1,5 @@
+node_modules/
+data/
+config.json
+battle-state.json
+.DS_Store

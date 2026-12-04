@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stream FX — панель</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700;800&family=Manrope:wght@500;700&display=swap">
+<style>
+:root{--bg:#0b0a14;--card:#15131f;--line:#2a2638;--ink:#f3f1fa;--mute:#9a95ad;--cy:#25f4ee;--rd:#fe2c55;--ok:#7cf9a5}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 15px/1.5 Manrope,system-ui,sans-serif}
+h1,h2{font-family:Unbounded,sans-serif;margin:0;line-height:1.1}
+h1{font-size:clamp(22px,3vw,30px)}h2{font-size:17px;margin-bottom:12px}
+.wrap{max-width:1240px;margin:0 auto;padding:20px max(3vw,14px) 60px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr) 380px;align-items:start}
+@media(max-width:980px){.wrap{grid-template-columns:minmax(0,1fr)}}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+input,select{font:inherit;font-size:16px;color:var(--ink);background:#0d0c16;border:1px solid var(--line);border-radius:10px;padding:9px 11px;min-height:44px;width:100%}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--cy);outline-offset:1px}
+button{font:700 15px Manrope,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:0;cursor:pointer;background:#ffffff14;color:var(--ink)}
+button:hover{background:#ffffff24}
+.pri{background:var(--rd);color:#fff}.pri:hover{background:#ff4a6e}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>input{flex:1 1 200px}
+#status{display:flex;gap:8px;align-items:center;font-weight:700}
+#dot{width:12px;height:12px;border-radius:50%;background:var(--mute)}
+#dot.live{background:var(--ok);box-shadow:0 0 10px var(--ok)}#dot.connecting{background:#ffc93c}
+.err{color:#ffb3c1;font-size:14px;margin-top:8px}
+.mute{color:var(--mute);font-size:14px}
+.url{display:flex;gap:8px;margin-top:10px}.url code{flex:1;padding:10px;background:#0d0c16;border-radius:10px;border:1px solid var(--line);overflow-wrap:anywhere;font-size:14px}
+.rule{border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:8px;grid-template-columns:150px minmax(0,1fr) 110px 110px 44px;align-items:end;margin-bottom:10px}
+.rule label{font-size:12px;color:var(--mute);display:grid;gap:3px}
+.rule .fx,.rule .txt{grid-column:1/-1}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:36px;padding:0 11px;border-radius:99px;font-size:13px;background:#ffffff10;color:var(--mute)}
+.chip.on{background:var(--cy);color:#04201f}
+.del{padding:0;background:#ffffff10;color:#ffb3c1}
+@media(max-width:700px){.rule{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.rule .del{grid-column:2;justify-self:end;width:44px}}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.grid2 label{font-size:12px;color:var(--mute);display:grid;gap:3px}
+.check{display:flex!important;gap:8px;align-items:center;font-size:15px!important;color:var(--ink)!important;min-height:44px}
+.check input{width:20px;height:20px;min-height:0}
+#preview{position:relative;aspect-ratio:9/16;border-radius:14px;overflow:hidden;background:radial-gradient(120% 80% at 30% 20%,#3a2a6b,#191233 45%,#07060f)}
+#preview iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.tests{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;margin-top:10px}
+.tests button{font-size:13px;padding:0 8px}
+#log{list-style:none;margin:0;padding:0;max-height:260px;overflow:auto;font-size:13px;display:grid;gap:4px}
+#log li{padding:5px 8px;border-radius:8px;background:#ffffff08;overflow-wrap:anywhere}
+#gifts{display:flex;flex-wrap:wrap;gap:6px}
+#gifts span{background:#ffffff10;border-radius:99px;padding:3px 10px;font-size:13px}
+#saved{color:var(--ok);font-weight:700;opacity:0;transition:opacity .3s}#saved.on{opacity:1}
+.bstat{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px;margin-top:10px}
+.bstat div{background:#ffffff08;border-radius:10px;padding:8px 10px;border-left:4px solid var(--c)}
+.bstat b{font:800 18px Unbounded,sans-serif;display:block}
+.crow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1.3fr) 56px 44px;gap:8px;margin-bottom:8px;align-items:center}
+.crow input[type=color]{padding:4px;height:44px}
+#denied[hidden]{display:none!important}
+aside{display:grid;gap:16px;position:sticky;top:16px}
+@media(max-width:980px){aside{position:static}}
+</style>
+</head>
+<body>
+<div id="denied" hidden style="position:fixed;inset:0;z-index:50;background:#0b0a14f2;display:grid;place-items:center;padding:20px">
+  <form class="card" id="keyform" style="max-width:460px;display:grid;gap:12px">
+    <h2>Эта панель уже занята</h2>
+    <p class="mute" style="margin:0">Ник уже кто-то зарегистрировал. Если это твой аккаунт — вставь секретную ссылку или ключ с того устройства, где ты открывал панель впервые.</p>
+    <input id="keyin" placeholder="Секретная ссылка или ключ" autocomplete="off">
+    <div class="row"><button class="pri" type="submit">Войти</button><a href="/" style="color:var(--cy)">Ввести другой ник</a></div>
+  </form>
+</div>
+<div class="wrap">
+  <header>
+    <h1><a href="/" style="color:inherit;text-decoration:none">Stream FX</a></h1>
+    <div id="status"><span id="dot"></span><span id="stText">Не подключено</span></div>
+  </header>
+
+  <main style="display:grid;gap:16px">
+    <section class="card">
+      <h2>1. Подключение к стриму</h2>
+      <form class="row" id="cform">
+        <input id="uname" readonly aria-label="Ник в TikTok">
+        <button class="pri" type="submit">Подключить</button>
+        <button type="button" id="disc">Отключить</button>
+      </form>
+      <div class="err" id="err"></div>
+      <p class="mute" style="margin:10px 0 0">Сначала запусти эфир в TikTok, потом нажми «Подключить». Если эфир ещё не начался, сайт будет пробовать сам каждые 20 секунд.</p>
+      <details style="margin-top:10px"><summary class="mute" style="cursor:pointer">Открыть эту панель на другом устройстве</summary>
+        <p class="mute">Это секретная ссылка с ключом — никому её не показывай, по ней можно менять твои настройки.</p>
+        <div class="url"><code id="keyurl"></code><button type="button" id="keycopy">Копировать</button></div>
+      </details>
+    </section>
+
+    <section class="card">
+      <h2>2. Оверлей для OBS / TikTok LIVE Studio</h2>
+      <p class="mute" style="margin:0">Добавь источник «Браузер» (Browser source) с этой ссылкой, размер 1080×1920 для вертикального стрима или 1920×1080 для горизонтального.</p>
+      <div class="url"><code id="ourl"></code><button id="copy" type="button">Копировать</button></div>
+    </section>
+
+    <section class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 style="margin:0">3. Что происходит за подарки</h2><span id="saved">Сохранено</span></div>
+      <p class="mute" style="margin:0 0 12px">«Условие» для подарка — названия через запятую (например <b>Rose, Роза</b>) или <b>*</b> — любой подарок. «Мин. монет» — сколько монет за раз нужно, чтобы сработало. В тексте можно писать {nick}, {gift}, {count}, {coins}, {text}.</p>
+      <div id="rules"></div>
+      <div class="row"><button type="button" id="addRule">+ Добавить правило</button><button type="button" class="pri" id="save">Сохранить</button><button type="button" id="restore">Вернуть стандартные</button></div>
+    </section>
+
+    <section class="card">
+      <h2>4. Босс, цели и звук</h2>
+      <div class="grid2">
+        <label class="check"><input type="checkbox" id="bossOn"> Показывать босса</label>
+        <label>Имя босса<input id="bossName"></label>
+        <label>HP на 1 уровне<input id="bossHp" type="number" min="1"></label>
+        <label>Рост HP за уровень (×)<input id="bossGrowth" type="number" step="0.1" min="1"></label>
+        <label>Урон от 1 лайка<input id="likeDmg" type="number" step="0.05" min="0"></label>
+        <label>Цель по лайкам<input id="likeGoal" type="number" min="1"></label>
+        <label>Шаг следующей цели<input id="likeStep" type="number" min="1"></label>
+        <label class="check"><input type="checkbox" id="showTop"> Топ донатеров</label>
+        <label class="check"><input type="checkbox" id="sound"> Звуки</label>
+        <label>Громкость<input id="volume" type="range" min="0" max="1" step="0.05"></label>
+      </div>
+      <p class="mute">Урон по боссу = монеты подарка. 1 монета = 1 урон. Когда HP кончается — салют, а босс возвращается сильнее.</p>
+      <div class="row"><button type="button" class="pri" id="save2">Сохранить</button><button type="button" data-reset="boss">Сбросить босса</button><button type="button" data-reset="likes">Сбросить лайки</button><button type="button" data-reset="top">Сбросить топ</button></div>
+    </section>
+
+    <section class="card">
+      <h2>5. Батл городов</h2>
+      <p class="mute" style="margin:0">Отдельный оверлей: <code id="burl"></code> <button type="button" id="bcopy" style="min-height:36px">Копировать</button></p>
+      <div id="bstat" class="bstat"></div>
+      <div class="row" style="margin:10px 0 14px">
+        <button type="button" class="pri" data-b="start">Начать раунд</button>
+        <button type="button" data-b="finish">Завершить сейчас</button>
+        <button type="button" data-b="stop">Стоп</button>
+        <button type="button" data-b="resetRound">Обнулить очки</button>
+        <button type="button" data-b="resetWins">Сбросить все победы</button>
+      </div>
+      <div class="grid2">
+        <label>Название<input id="bTitle"></label>
+        <label>Раунд, минут<input id="bDur" type="number" min="0.5" step="0.5"></label>
+        <label>Пауза между раундами, с<input id="bPause" type="number" min="3"></label>
+        <label>Очков за 1 подарок<input id="bPts" type="number" min="1"></label>
+        <label>Лайков за −1 очко лидеру<input id="bLikes" type="number" min="1"></label>
+        <label>Подарок сброса побед<input id="bReset"></label>
+        <label class="check"><input type="checkbox" id="bAuto"> Подарок запускает раунд</label>
+        <label class="check"><input type="checkbox" id="bLoop"> Раунды идут подряд</label>
+        <label>Городов крупно на экране<input id="bShow" type="number" min="1" max="20"></label>
+        <label class="check"><input type="checkbox" id="bChat"> Город через чат</label>
+      </div>
+      <h2 style="margin:16px 0 8px;font-size:15px">Города и их подарки</h2>
+      <div id="cities"></div>
+      <div class="row"><button type="button" id="addCity">+ Город</button><button type="button" id="resetCities">Вернуть все 20 городов</button><button type="button" class="pri" id="save3">Сохранить</button></div>
+      <p class="mute"><b>Два способа набрать очки.</b> 1) Подарок города: 1 подарок = 1 очко. 2) Город через чат: зритель пишет, например, «Я из Тараза» — и любые его подарки идут Таразу (1 монета = 1 очко). Это выручает, если подарка какого-то города нет в твоей стране.<br>Подарок можно указать несколькими названиями через запятую. Проверь точные названия в блоке «Подарки на этом стриме» — в разных странах TikTok они разные.</p>
+      <div class="tests" id="btests"></div>
+    </section>
+  </main>
+
+  <aside>
+    <section class="card">
+      <h2>Превью и тест</h2>
+      <div id="preview"><iframe id="pv" title="Превью оверлея"></iframe></div>
+      <div class="tests" id="tests"></div>
+    </section>
+    <section class="card">
+      <h2>Подарки на этом стриме</h2>
+      <div id="gifts"><span class="mute" style="background:none;padding:0">Названия появятся, когда придут подарки — копируй их в правила.</span></div>
+    </section>
+    <section class="card">
+      <h2>Лента событий</h2>
+      <ul id="log"><li class="mute">Пока тихо</li></ul>
+    </section>
+  </aside>
+</div>
+
+<script src="defaults.js"></script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let cfg = JSON.parse(JSON.stringify(window.FX_DEFAULTS));
+let ws;
+const send = (o) => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
+
+const ROOM = (location.pathname.match(/\/u\/([^/]+)\//) || [])[1] || '';
+const ls = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
+// ключ владельца: из ссылки ?key=..., из памяти браузера или новый
+let KEY = new URLSearchParams(location.search).get('key') || ls.get('fxkey:' + ROOM);
+if (!KEY) { const a = new Uint8Array(18); crypto.getRandomValues(a); KEY = Array.from(a, x => x.toString(16).padStart(2,'0')).join(''); }
+ls.set('fxkey:' + ROOM, KEY);
+if (location.search) history.replaceState(null, '', location.pathname);
+$('uname').value = '@' + ROOM;
+$('keyurl').textContent = location.origin + location.pathname + '?key=' + KEY;
+$('keycopy').onclick = async () => { try { await navigator.clipboard.writeText($('keyurl').textContent); $('keycopy').textContent = 'Скопировано'; } catch { $('keycopy').textContent = 'Выдели и скопируй'; } setTimeout(() => $('keycopy').textContent = 'Копировать', 1500); };
+setInterval(() => fetch('/ping').catch(() => {}), 240000);
+$('ourl').textContent = location.origin + location.pathname.replace(/[^/]*$/, '') + 'overlay.html';
+$('pv').src = 'overlay.html';
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText($('ourl').textContent); $('copy').textContent = 'Скопировано'; } catch { $('copy').textContent = 'Выдели и скопируй'; } setTimeout(() => $('copy').textContent = 'Копировать', 1500); };
+
+// ----- правила -----
+function ruleHtml(r, i){
+  const trig = Object.entries(window.FX_TRIGGERS).map(([k,v]) => `<option value="${k}"${r.on===k?' selected':''}>${v}</option>`).join('');
+  const ph = { gift: 'Rose, Роза или *', follow: '—', share: '—', like: 'каждые N лайков, напр. 500', chat: '!команда' }[r.on];
+  const chips = Object.entries(window.FX_LIST).map(([k,v]) => `<button type="button" class="chip${(r.fx||[]).includes(k)?' on':''}" data-fx="${k}">${v}</button>`).join('');
+  return `<div class="rule" data-i="${i}">
+    <label>Когда<select data-k="on">${trig}</select></label>
+    <label>Условие<input data-k="match" value="${esc(r.match)}" placeholder="${ph}" ${r.on==='follow'||r.on==='share'?'disabled':''}></label>
+    <label>Мин. монет<input data-k="min" type="number" min="0" value="${esc(r.min||0)}" ${r.on!=='gift'?'disabled':''}></label>
+    <label>Кулдаун, с<input data-k="cooldown" type="number" min="0" value="${esc(r.cooldown||0)}" ${r.on!=='chat'?'disabled':''}></label>
+    <button type="button" class="del" title="Удалить правило" aria-label="Удалить правило">✕</button>
+    <div class="fx"><div class="chips">${chips}</div></div>
+    <label class="txt">Текст на плашке / большой текст<input data-k="text" value="${esc(r.text)}" placeholder="{nick} дарит {gift} ×{count}"></label>
+  </div>`;
+}
+function renderRules(){ $('rules').innerHTML = cfg.rules.map(ruleHtml).join(''); }
+$('rules').addEventListener('input', (e) => {
+  const box = e.target.closest('.rule'); const k = e.target.dataset.k; if (!box || !k) return;
+  const r = cfg.rules[box.dataset.i];
+  r[k] = e.target.type === 'number' ? Number(e.target.value) : e.target.value;
+  if (k === 'on') renderRules();
+});
+$('rules').addEventListener('change', (e) => { if (e.target.dataset.k === 'on') renderRules(); });
+$('rules').addEventListener('click', (e) => {
+  const box = e.target.closest('.rule'); if (!box) return;
+  const r = cfg.rules[box.dataset.i];
+  if (e.target.dataset.fx){ const k = e.target.dataset.fx; r.fx = r.fx || []; r.fx = r.fx.includes(k) ? r.fx.filter(x => x !== k) : [...r.fx, k]; e.target.classList.toggle('on'); }
+  if (e.target.classList.contains('del')){ cfg.rules.splice(box.dataset.i, 1); renderRules(); }
+});
+$('addRule').onclick = () => { cfg.rules.push({ on: 'gift', match: '', min: 0, fx: ['alert'], text: '' }); renderRules(); };
+$('restore').onclick = () => { cfg.rules = JSON.parse(JSON.stringify(window.FX_DEFAULTS.rules)); renderRules(); };
+
+// ----- настройки -----
+const F = ['bossOn','bossName','bossHp','bossGrowth','likeDmg','likeGoal','likeStep','showTop','sound','volume'];
+function renderSettings(){
+  $('bossOn').checked = cfg.boss.enabled; $('bossName').value = cfg.boss.name; $('bossHp').value = cfg.boss.hp;
+  $('bossGrowth').value = cfg.boss.growth; $('likeDmg').value = cfg.boss.likeDmg; $('likeGoal').value = cfg.likeGoal;
+  $('likeStep').value = cfg.likeStep; $('showTop').checked = cfg.showTop; $('sound').checked = cfg.sound; $('volume').value = cfg.volume;
+}
+function readSettings(){
+  cfg.boss = { enabled: $('bossOn').checked, name: $('bossName').value || 'Босс', hp: Math.max(1, +$('bossHp').value || 500), growth: Math.max(1, +$('bossGrowth').value || 1.5), likeDmg: Math.max(0, +$('likeDmg').value || 0) };
+  cfg.likeGoal = Math.max(1, +$('likeGoal').value || 1000); cfg.likeStep = Math.max(1, +$('likeStep').value || cfg.likeGoal);
+  cfg.showTop = $('showTop').checked; cfg.sound = $('sound').checked; cfg.volume = +$('volume').value;
+}
+function save(){
+  readSettings(); readBattle(); send({ t: 'saveConfig', config: cfg });
+  const s = $('saved'); s.classList.add('on'); setTimeout(() => s.classList.remove('on'), 1500);
+}
+$('save').onclick = save; $('save2').onclick = save; $('save3').onclick = save;
+document.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => send({ t: 'reset', what: b.dataset.reset }));
+
+// ----- тест-кнопки -----
+const nick = () => ['Тест_Котик','Аружан','Dimon','Мила'][Math.floor(Math.random()*4)];
+const TESTS = [
+  ['Роза', () => ({ type:'gift', gift:'Rose', giftId:5655, count:1, coins:1 })],
+  ['Роза ×10', () => ({ type:'gift', gift:'Rose', giftId:5655, count:10, coins:1 })],
+  ['TikTok', () => ({ type:'gift', gift:'TikTok', count:1, coins:1 })],
+  ['Сердце ×5', () => ({ type:'gift', gift:'Heart Me', count:5, coins:1 })],
+  ['Пончик', () => ({ type:'gift', gift:'Doughnut', count:1, coins:30 })],
+  ['1000 монет', () => ({ type:'gift', gift:'Galaxy', count:1, coins:1000 })],
+  ['Подписка', () => ({ type:'follow' })],
+  ['Репост', () => ({ type:'share' })],
+  ['+300 лайков', () => ({ type:'like', likes:300 })],
+  ['!салют', () => ({ type:'chat', text:'!салют' })]
+];
+$('tests').innerHTML = TESTS.map((t,i) => `<button type="button" data-t="${i}">${t[0]}</button>`).join('');
+$('tests').onclick = (e) => { const i = e.target.dataset.t; if (i == null) return; send({ t: 'test', ev: { nick: nick(), ...TESTS[i][1]() } }); };
+
+// ----- лента -----
+const logItems = [];
+function logEv(ev){
+  const s = { gift: `🎁 ${ev.nick}: ${ev.gift} ×${ev.count} (${ev.coins*ev.count} монет)`, like: `${ev.nick}: +${ev.likes} лайков`, follow: `${ev.nick} подписался`, share: `${ev.nick} поделился`, chat: `${ev.nick}: ${ev.text}` }[ev.type];
+  if (!s) return;
+  logItems.unshift((ev.test ? '[тест] ' : '') + s); logItems.length = Math.min(logItems.length, 60);
+  $('log').innerHTML = logItems.map(x => `<li>${esc(x)}</li>`).join('');
+}
+
+// ----- соединение -----
+let quick = false;
+const ST = { offline: 'Не подключено', connecting: 'Подключаюсь…', live: 'В эфире' };
+function connect(){
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?room=${encodeURIComponent(ROOM)}&role=panel`);
+  ws.onopen = () => {
+    let saved = null; try { saved = JSON.parse(ls.get('fxcfg:' + ROOM)); } catch {}
+    ws.send(JSON.stringify({ t: 'hello', key: KEY, restore: !!saved, config: saved }));
+  };
+  ws.onmessage = (e) => {
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    if (m.t === 'denied'){ $('denied').hidden = false; return; }
+    if (m.t === 'welcome'){ $('denied').hidden = true; return; }
+    if (m.t === 'config'){ ls.set('fxcfg:' + ROOM, JSON.stringify(m.config)); cfg = { ...window.FX_DEFAULTS, ...m.config, boss: { ...window.FX_DEFAULTS.boss, ...(m.config.boss||{}) }, battle: { ...window.FX_DEFAULTS.battle, ...(m.config.battle||{}) } }; renderBattle(); if (!document.activeElement || !$('rules').contains(document.activeElement)) renderRules(); renderSettings(); }
+    else if (m.t === 'status'){
+      const s = m.status; $('dot').className = s.state;
+      $('stText').textContent = ST[s.state] + (s.username ? ` · @${s.username}` : '') + (s.state === 'live' && s.viewers ? ` · ${s.viewers} зрителей` : '');
+      $('err').textContent = s.error || '';
+      if (s.username && !$('uname').value) $('uname').value = s.username;
+      if (s.gifts && s.gifts.length) $('gifts').innerHTML = s.gifts.map(g => `<span>${esc(g)}</span>`).join('');
+    }
+    else if (m.t === 'event') logEv(m.ev);
+    else if (m.t === 'battle') { bState = m.state; bSkew = (m.now || Date.now()) - Date.now(); renderBStat(); }
+  };
+  ws.onclose = () => { $('dot').className = ''; $('stText').textContent = 'Сервер не отвечает — запущен ли server.js?'; setTimeout(connect, quick ? 50 : 2000); quick = false; };
+}
+$('cform').onsubmit = (e) => { e.preventDefault(); send({ t: 'connect' }); };
+$('keyform').onsubmit = (e) => { e.preventDefault(); let v = $('keyin').value.trim(); const mm = v.match(/key=([a-f0-9]+)/i); if (mm) v = mm[1]; if (!v) return; KEY = v; ls.set('fxkey:' + ROOM, KEY); $('keyurl').textContent = location.origin + location.pathname + '?key=' + KEY; quick = true; ws && ws.close(); };
+$('disc').onclick = () => send({ t: 'disconnect' });
+// ----- батл -----
+let bState = null, bSkew = 0;
+$('burl').textContent = location.origin + location.pathname.replace(/[^/]*$/, '') + 'battle.html';
+$('bcopy').onclick = async () => { try { await navigator.clipboard.writeText($('burl').textContent); $('bcopy').textContent = 'Скопировано'; } catch { $('bcopy').textContent = 'Выдели и скопируй'; } setTimeout(() => $('bcopy').textContent = 'Копировать', 1500); };
+document.querySelectorAll('[data-b]').forEach(b => b.onclick = () => {
+  if (b.dataset.b === 'resetWins' && !b.dataset.sure){ b.dataset.sure = 1; b.textContent = 'Точно сбросить?'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Сбросить все победы'; }, 3000); return; }
+  send({ t: 'battleCmd', cmd: b.dataset.b });
+});
+function renderBattle(){
+  const b = cfg.battle;
+  $('bTitle').value = b.title; $('bDur').value = b.duration; $('bPause').value = b.pause; $('bPts').value = b.pointsPerGift;
+  $('bLikes').value = b.likePenalty; $('bReset').value = b.resetGift; $('bAuto').checked = b.autoStart; $('bLoop').checked = b.autoRestart; $('bShow').value = b.show || 8; $('bChat').checked = !!b.chatTeams;
+  $('cities').innerHTML = b.cities.map((c, i) => `<div class="crow" data-i="${i}"><input data-k="name" value="${esc(c.name)}" placeholder="Город" aria-label="Город"><input data-k="gift" value="${esc(c.gift)}" placeholder="Подарок, например Rose, Роза" aria-label="Подарок"><input data-k="alias" value="${esc(c.alias || '')}" placeholder="Как пишут в чате" aria-label="Как пишут в чате"><input data-k="color" type="color" value="${esc(c.color)}" aria-label="Цвет"><button type="button" class="del" aria-label="Удалить город">✕</button></div>`).join('');
+  $('btests').innerHTML = b.cities.map((c, i) => `<button type="button" data-bt="${i}">+1 ${esc(c.name)}</button>`).join('') + '<button type="button" data-bt="likes">+5000 лайков</button><button type="button" data-bt="reset">Галактика</button>';
+  renderBStat();
+}
+function readBattle(){
+  const b = cfg.battle;
+  b.title = $('bTitle').value || 'Батл городов'; b.duration = Math.max(0.5, +$('bDur').value || 4); b.pause = Math.max(3, +$('bPause').value || 15);
+  b.pointsPerGift = Math.max(1, +$('bPts').value || 1); b.likePenalty = Math.max(1, +$('bLikes').value || 5000); b.resetGift = $('bReset').value;
+  b.autoStart = $('bAuto').checked; b.autoRestart = $('bLoop').checked;
+  b.show = Math.max(1, Math.min(20, +$('bShow').value || 8)); b.chatTeams = $('bChat').checked;
+}
+$('resetCities').onclick = () => { readBattle(); cfg.battle.cities = JSON.parse(JSON.stringify(window.FX_DEFAULTS.battle.cities)); renderBattle(); };
+$('cities').addEventListener('input', (e) => { const r = e.target.closest('.crow'); if (r && e.target.dataset.k) cfg.battle.cities[r.dataset.i][e.target.dataset.k] = e.target.value; });
+$('cities').addEventListener('click', (e) => { const r = e.target.closest('.crow'); if (r && e.target.classList.contains('del')) { readBattle(); cfg.battle.cities.splice(r.dataset.i, 1); renderBattle(); } });
+$('addCity').onclick = () => { readBattle(); cfg.battle.cities.push({ id: 'c' + Date.now().toString(36), name: '', gift: '', color: '#ff8a3d' }); renderBattle(); };
+$('btests').onclick = (e) => {
+  const k = e.target.dataset.bt; if (k == null) return;
+  if (k === 'likes') return send({ t: 'test', ev: { type: 'like', nick: nick(), likes: 5000 } });
+  if (k === 'reset') return send({ t: 'test', ev: { type: 'gift', nick: nick(), gift: String(cfg.battle.resetGift).split(',')[0].trim(), count: 1, coins: 1000 } });
+  const c = cfg.battle.cities[k]; send({ t: 'test', ev: { type: 'gift', nick: nick(), gift: String(c.gift).split(',')[0].trim(), count: 1, coins: 1 } });
+};
+function renderBStat(){
+  if (!bState) return;
+  const now = Date.now() + bSkew;
+  let head;
+  if (bState.running){ const l = Math.max(0, Math.ceil((bState.endsAt - now)/1000)); head = `Раунд ${bState.round} идёт · осталось ${Math.floor(l/60)}:${String(l%60).padStart(2,'0')}`; }
+  else if (bState.nextAt) head = `Пауза · следующий раунд через ${Math.max(0, Math.ceil((bState.nextAt - now)/1000))} с`;
+  else head = 'Раунд не идёт';
+  $('bstat').innerHTML = `<p class="mute" style="grid-column:1/-1;margin:0">${esc(head)} · лайков до штрафа: ${Math.floor(bState.likeAcc || 0)} / ${cfg.battle.likePenalty}</p>` +
+    cfg.battle.cities.map(c => `<div style="--c:${esc(c.color)}">${esc(c.name)}<b>${bState.scores[c.id] || 0}</b><span class="mute">побед: ${bState.wins[c.id] || 0}</span></div>`).join('');
+}
+setInterval(renderBStat, 1000);
+
+renderRules(); renderSettings(); renderBattle(); connect();
+}
+</script>
+</body>
+</html>

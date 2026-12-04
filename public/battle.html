@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Батл городов</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800;900&family=Manrope:wght@600;800&display=swap">
+<style>
+/* VOICE: спортивное табло, азарт, читается с телефона за долю секунды
+   IDEA: табло турнира — таймер раунда, строки городов, которые обгоняют друг друга
+   PICTURE: большой таймер и гонка полосок; у лидера корона и свечение цветом города
+   COLOUR and TYPE: тёмное стекло, у каждого города свой цвет, золото для побед; Unbounded + Manrope
+   LAYOUT: одна колонка по центру сверху: шапка с таймером, строки городов, низ — лайки и правило сброса */
+:root{--glass:#0d0f1ae0;--gd:#ffc93c;--rd:#fe2c55;--cy:#25f4ee;--ink:#fff;--mute:#ffffffa8}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:transparent;color:var(--ink);font:600 16px/1.3 Manrope,system-ui,sans-serif}
+body.demo{background:radial-gradient(120% 80% at 50% 10%,#1d3a5f 0,#121a33 45%,#06070f 100%)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01s!important;transition:none!important}}
+canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
+#flash{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:6;background:radial-gradient(circle,#fff,#b197fc 45%,#25f4ee);mix-blend-mode:screen}
+#flash.on{animation:fl .9s ease-out}@keyframes fl{0%{opacity:.9}100%{opacity:0}}
+</style>
+</head>
+<body>
+
+<style>
+#board{position:fixed;top:clamp(10px,2.5vh,30px);left:50%;transform:translateX(-50%);width:min(640px,94vw);z-index:4;display:grid;gap:10px}
+.glass{background:var(--glass);border-radius:22px;box-shadow:0 10px 40px #0007,inset 0 1px 0 #ffffff1a;backdrop-filter:blur(6px)}
+#head{position:relative;overflow:hidden;min-height:150px;padding:14px 18px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:12px;--c:#25f4ee;background:linear-gradient(180deg,color-mix(in srgb,var(--c) 34%,#0d0f1a) 0%,#0d0f1ae8 100%);transition:background .6s}
+#head>*{position:relative}
+#scene{position:absolute!important;right:0;bottom:0;width:78%;height:100%;color:var(--c);opacity:.7;pointer-events:none;-webkit-mask:linear-gradient(90deg,transparent,#000 35%);mask:linear-gradient(90deg,transparent,#000 35%);transition:color .6s}
+#scene svg{width:100%;height:100%}
+#leader{grid-column:1/-1;align-self:end;font:800 14px Manrope,sans-serif;text-shadow:0 1px 6px #000}
+#leader b{font:900 18px Unbounded,sans-serif;color:var(--c)}
+#title{font:900 clamp(18px,4.4vw,26px)/1.05 Unbounded,sans-serif;text-transform:uppercase}
+#sub{font-size:14px;color:var(--mute);margin-top:5px}
+#timer{font:900 clamp(40px,11vw,64px)/1 Unbounded,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.02em;padding:6px 14px;border-radius:16px;background:#ffffff12;white-space:nowrap}
+#timer.hot{color:var(--rd);animation:beat 1s infinite}
+#timer.idle{color:var(--mute);font-size:clamp(28px,7vw,40px)}
+@keyframes beat{50%{transform:scale(1.07)}}
+#rows{position:relative;transition:height .3s}
+.city{position:absolute;left:0;right:0;height:68px;padding:8px 14px;display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;overflow:visible;transition:top .55s cubic-bezier(.3,1.3,.5,1),opacity .4s}
+.city.off{opacity:0;pointer-events:none}
+.city .lm{position:absolute;right:0;top:0;bottom:0;width:62%;color:var(--c);opacity:.38;border-radius:0 22px 22px 0;overflow:hidden;-webkit-mask:linear-gradient(90deg,transparent,#000 50%);mask:linear-gradient(90deg,transparent,#000 50%)}
+.city .lm svg{width:100%;height:100%}
+.city>*:not(.lm){position:relative}
+#more{display:flex;flex-wrap:wrap;gap:6px}
+#more span{display:inline-flex;gap:6px;align-items:center;padding:5px 10px;border-radius:99px;background:var(--glass);font-size:13px;border-left:4px solid var(--c);white-space:nowrap}
+#more b{color:var(--c);font-family:Unbounded,sans-serif}
+#toast{min-height:20px;color:var(--mute);font-size:13px}
+#toast b{color:var(--c)}
+.city.lead{box-shadow:0 0 0 2px var(--c),0 0 26px -4px var(--c),0 10px 40px #0007}
+.city.shake{animation:sh .5s}
+@keyframes sh{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+.rank{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font:900 18px Unbounded,sans-serif;background:var(--c);color:#0b0a14;position:relative}
+.rank svg{position:absolute;top:-17px;left:6px;width:28px;height:20px;display:none}
+.lead .rank svg{display:block}
+.nm{font:800 clamp(16px,4vw,21px)/1.1 Unbounded,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden}
+.meta img{width:20px;height:20px}
+.cups{color:var(--gd);display:inline-flex;align-items:center;gap:3px;font-weight:800}
+.cups svg{width:14px;height:14px}
+.track{height:7px;border-radius:9px;background:#ffffff18;margin-top:6px;overflow:hidden}
+.track i{display:block;height:100%;width:0;background:var(--c);border-radius:inherit;transition:width .5s}
+.pts{font:900 clamp(26px,7vw,38px)/1 Unbounded,sans-serif;font-variant-numeric:tabular-nums;min-width:2ch;text-align:right;color:var(--c)}
+#foot{padding:12px 16px;display:grid;gap:6px;font-size:14px}
+#foot .bar{height:9px;border-radius:9px;background:#ffffff18;overflow:hidden}
+#foot .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cy),#7cf9a5);transition:width .4s}
+#foot .row{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#foot b{color:var(--gd)}
+.pop{position:fixed;z-index:7;pointer-events:none;font:900 24px Unbounded,sans-serif;white-space:nowrap;animation:up 1.3s ease-out forwards;text-shadow:0 2px 8px #000c}
+.pop small{display:block;font:800 12px Manrope,sans-serif;color:#fff}
+@keyframes up{0%{transform:translateY(8px) scale(.6);opacity:0}15%{transform:none;opacity:1}100%{transform:translateY(-60px);opacity:0}}
+#big{position:fixed;inset:0;display:grid;place-items:center;z-index:9;pointer-events:none;padding:0 4vw}
+#big .lmbig{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:min(1000px,100vw);height:45vh;color:var(--c);opacity:.85;animation:rise 4.2s ease-out forwards}
+#big .lmbig svg{width:100%;height:100%}
+@keyframes rise{0%{transform:translate(-50%,40%);opacity:0}15%{transform:translate(-50%,0);opacity:.85}85%{opacity:.85}100%{opacity:0}}
+#big div{position:relative;text-align:center;animation:big 4.2s cubic-bezier(.2,1.5,.4,1) forwards}
+#big strong{display:block;font:900 clamp(44px,12vw,150px)/.95 Unbounded,sans-serif;text-transform:uppercase;overflow-wrap:anywhere;color:#fff;text-shadow:5px 5px 0 var(--c,#fe2c55),0 0 50px #000a}
+#big span{display:block;margin-top:14px;font:800 clamp(18px,4vw,34px)/1.1 Unbounded,sans-serif;color:var(--gd);text-shadow:0 2px 10px #000}
+@keyframes big{0%{transform:scale(0) rotate(-10deg);opacity:0}10%{transform:scale(1.1);opacity:1}18%{transform:none}88%{opacity:1}100%{transform:scale(1.3);opacity:0}}
+</style>
+<main id="board">
+  <section class="glass" id="head">
+    <div id="scene"></div>
+    <div><div id="title">Батл городов</div><div id="sub">Дари подарок за свой город</div></div>
+    <div id="timer" class="idle">--:--</div>
+    <div id="leader">Пиши в чат свой город и дари подарки</div>
+  </section>
+  <section id="rows"></section>
+  <section id="more"></section>
+  <section class="glass" id="foot">
+    <div class="row"><span>Лайки: <span id="likeTxt">0 / 5 000</span></span><span>= −1 очко лидеру</span></div>
+    <div class="bar"><i id="likeFill"></i></div>
+    <div><b id="resetTxt">Галактика</b> — сброс всех побед · <span id="chatHint">напиши в чат свой город — любые подарки пойдут ему</span></div>
+    <div id="toast"></div>
+  </section>
+</main>
+<canvas id="fx"></canvas>
+<div id="flash"></div>
+<div id="big"></div>
+
+<style>
+#demo{position:fixed;left:0;right:0;bottom:0;z-index:20;display:none;flex-wrap:wrap;gap:8px;justify-content:center;padding:12px;background:#06070fe8;border-top:1px solid #ffffff22}
+body.demo #demo{display:flex}
+#demo p{flex-basis:100%;margin:0;text-align:center;font-size:13px;color:var(--mute)}
+#demo button{min-height:44px;padding:0 14px;border-radius:12px;border:0;background:#ffffff14;color:#fff;font:800 14px Manrope,sans-serif;cursor:pointer;border-bottom:3px solid var(--c,transparent)}
+#demo button:hover{background:#ffffff28}#demo button:focus-visible{outline:2px solid var(--cy)}
+</style>
+<nav id="demo"><p>Демо: «зрители» сами пишут свой город в чат и дарят подарки, как на стриме. На эфире всё начисляется автоматически.</p><span id="demoCities" style="display:contents"></span>
+  <button data-d="auto" id="autoBtn" style="--c:#7cf9a5">Остановить автодемо</button><button data-d="likes">+5000 лайков</button><button data-d="galaxy">Галактика</button><button data-d="finish">Завершить раунд</button>
+</nav>
+
+<script src="defaults.js"></script>
+<script src="battle-core.js"></script>
+<script src="landmarks.js"></script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let cfg = JSON.parse(JSON.stringify(window.FX_DEFAULTS));
+let B = () => cfg.battle;
+let S = { running: false, endsAt: 0, nextAt: 0, round: 0, scores: {}, wins: {}, likeAcc: 0, imgs: {} };
+let skew = 0; // разница часов сервера и страницы
+
+// ---------- масштаб под размер источника в OBS (1080×1920 и т.п.) ----------
+function fit(){ $('board').style.zoom = Math.max(1, Math.min(1.7, innerWidth / 700)); }
+addEventListener('resize', fit); fit();
+
+// ---------- звук ----------
+let actx;
+function tone(notes, type = 'triangle', vol = 1){
+  if (!cfg.sound) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const t0 = actx.currentTime;
+    notes.forEach(([f, d, dt], i) => {
+      const o = actx.createOscillator(), g = actx.createGain(); o.type = type; o.frequency.value = f;
+      const s = t0 + (dt ?? i * .09);
+      g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(.22 * cfg.volume * vol, s + .01); g.gain.exponentialRampToValueAtTime(.0001, s + d);
+      o.connect(g).connect(actx.destination); o.start(s); o.stop(s + d + .05);
+    });
+  } catch {}
+}
+const SND = { point: () => tone([[880,.12],[1175,.18]], 'triangle', .6), tick: () => tone([[1400,.06]], 'square', .4), win: () => tone([[523,.2],[659,.2],[784,.2],[1047,.8]]), minus: () => tone([[300,.15],[200,.25]], 'sawtooth', .6), start: () => tone([[392,.15],[523,.15],[784,.35]]), boom: () => tone([[90,.7,0]], 'sawtooth', .8) };
+
+// ---------- частицы ----------
+const cv = $('fx'), cx = cv.getContext('2d'); let W, H;
+function resize(){ const d = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W*d; cv.height = H*d; cx.setTransform(d,0,0,d,0,0); }
+addEventListener('resize', resize); resize();
+const P = [], R = (a,b) => a + Math.random()*(b-a);
+function add(p){ if (P.length < 1400) P.push(Object.assign({ g: .2, drag: .985, life: 1, fade: .012, rot: R(0,6), vr: R(-.3,.3), t: 0 }, p)); }
+function burst(x, y, color, n){ for (let i=0;i<n;i++){ const a = R(0,6.28), v = R(2,9); add({ conf: color, x, y, vx: Math.cos(a)*v, vy: Math.sin(a)*v - 3, s: R(6,11) }); } }
+function confetti(colors, n){ [[0,1],[W,-1]].forEach(([x0,dir]) => { for (let i=0;i<n/2;i++) add({ conf: colors[i%colors.length], x: x0, y: H, vx: dir*R(4,15), vy: R(-H/36,-H/80), s: R(8,14), fade: .004 }); }); }
+function firework(color){ const x = R(W*.15,W*.85), y = R(H*.25,H*.6); for (let i=0;i<80;i++){ const a = i/80*6.28, v = R(3,8); add({ spark: color, x, y, vx: Math.cos(a)*v, vy: Math.sin(a)*v, g: .07, drag: .965, s: R(2.5,4.5) }); } SND.boom(); }
+let last = performance.now();
+function frame(now){
+  const dt = Math.min(3, (now-last)/16.67); last = now; cx.clearRect(0,0,W,H);
+  for (let i=P.length-1;i>=0;i--){
+    const p = P[i]; p.t += dt; p.vx *= p.drag**dt; p.vy = p.vy*p.drag**dt + p.g*dt; p.x += p.vx*dt; p.y += p.vy*dt; p.rot += p.vr*dt; p.life -= p.fade*dt;
+    if (p.life <= 0 || p.y > H+60) { P.splice(i,1); continue; }
+    cx.globalAlpha = Math.min(1, p.life);
+    if (p.spark){ cx.globalCompositeOperation = 'lighter'; cx.fillStyle = p.spark; cx.beginPath(); cx.arc(p.x,p.y,p.s,0,7); cx.fill(); cx.globalCompositeOperation = 'source-over'; }
+    else { cx.save(); cx.translate(p.x,p.y); cx.rotate(p.rot); cx.scale(1, Math.cos(p.t*.15)); cx.fillStyle = p.conf; cx.fillRect(-p.s/2,-p.s/4,p.s,p.s/2); cx.restore(); }
+  }
+  cx.globalAlpha = 1; requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ---------- табло ----------
+const CROWN = '<svg viewBox="0 0 28 20"><path d="M2 18 4 4l6 6 4-8 4 8 6-6 2 14z" fill="#ffc93c" stroke="#0b0a14" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+const CUP = '<svg viewBox="0 0 16 16"><path d="M4 1h8v5a4 4 0 0 1-8 0zM4 3H1v1.5A2.5 2.5 0 0 0 4 7M12 3h3v1.5A2.5 2.5 0 0 1 12 7M8 10v3M5 15h6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+const ROW_H = 76;
+const LM = (id) => (window.LANDMARKS && window.LANDMARKS[id]) || window.LANDMARK_DEFAULT || { svg: '', label: '' };
+const lmSvg = (id) => `<svg viewBox="0 0 200 100" preserveAspectRatio="xMaxYMax meet" fill="currentColor">${LM(id).svg}</svg>`;
+const city = (id) => (B().cities || []).find(c => c.id === id);
+const giftLabel = (c) => String(c.gift || '').split(',')[0].trim();
+function buildRows(){
+  $('rows').innerHTML = (B().cities || []).map(c => `<div class="city glass" id="row-${esc(c.id)}" style="--c:${esc(c.color)}">
+    <div class="lm">${lmSvg(c.id)}</div>
+    <div class="rank">${CROWN}<b></b></div>
+    <div><div class="nm">${esc(c.name)}</div><div class="track"><i></i></div><div class="meta"><span class="gimg"></span><span>${esc(giftLabel(c))} = +${esc(B().pointsPerGift || 1)}</span><span class="cups">${CUP}<b>0</b></span></div></div>
+    <div class="pts">0</div></div>`).join('');
+  $('resetTxt').textContent = String(B().resetGift || '').split(',')[0].trim() || 'Галактика';
+  $('title').textContent = B().title || 'Батл городов';
+  $('chatHint').style.display = B().chatTeams ? '' : 'none';
+  lastScene = null; render();
+}
+function render(){
+  const cs = B().cities || [];
+  const sorted = [...cs].sort((a,b) => (S.scores[b.id]||0) - (S.scores[a.id]||0) || (S.wins[b.id]||0) - (S.wins[a.id]||0));
+  const max = Math.max(1, ...cs.map(c => S.scores[c.id] || 0));
+  const topScore = S.scores[sorted[0]?.id] || 0;
+  const leaders = sorted.filter(c => (S.scores[c.id]||0) === topScore);
+  const show = Math.max(1, Math.min(cs.length, Number(B().show) || 8));
+  sorted.forEach((c, i) => {
+    const el = $('row-' + c.id); if (!el) return;
+    el.style.top = (Math.min(i, show) * ROW_H) + 'px';
+    el.classList.toggle('off', i >= show);
+    el.querySelector('.rank b').textContent = i + 1;
+    el.querySelector('.pts').textContent = S.scores[c.id] || 0;
+    el.querySelector('.track i').style.width = ((S.scores[c.id]||0) / max * 100) + '%';
+    el.querySelector('.cups b').textContent = S.wins[c.id] || 0;
+    el.classList.toggle('lead', topScore > 0 && leaders.length === 1 && leaders[0] === c);
+    const im = S.imgs && S.imgs[c.id]; const g = el.querySelector('.gimg');
+    if (im && !g.dataset.src) { g.dataset.src = im; g.innerHTML = `<img src="${esc(im)}" alt="">`; }
+  });
+  $('rows').style.height = (show * ROW_H - 8) + 'px';
+  $('more').innerHTML = sorted.slice(show).map(c => `<span style="--c:${esc(c.color)}">${esc(c.name)} <b>${S.scores[c.id] || 0}</b></span>`).join('');
+  // фон шапки — город-лидер (или первый город, пока очков нет)
+  const lead = (topScore > 0 && leaders.length === 1) ? leaders[0] : null;
+  const sc = lead || (topScore > 0 ? leaders[0] : cs[0]);
+  if (sc && lastScene !== sc.id){ lastScene = sc.id; $('scene').innerHTML = lmSvg(sc.id); $('head').style.setProperty('--c', sc.color); }
+  $('leader').innerHTML = lead ? `Лидирует <b>${esc(lead.name)}</b>${LM(lead.id).label ? ' · ' + esc(LM(lead.id).label) : ''}` : (topScore > 0 ? 'Ничья! Кто вырвется вперёд?' : (B().chatTeams ? 'Пиши в чат свой город и дари подарки' : 'Дари подарок за свой город'));
+  const per = Math.max(1, B().likePenalty || 5000);
+  $('likeTxt').textContent = Math.floor(S.likeAcc || 0).toLocaleString('ru') + ' / ' + per.toLocaleString('ru');
+  $('likeFill').style.width = Math.min(100, (S.likeAcc || 0) / per * 100) + '%';
+  clock();
+}
+let lastSec = -1, lastScene = null;
+function clock(){
+  const now = Date.now() + skew, t = $('timer');
+  if (S.running){
+    const left = Math.max(0, Math.ceil((S.endsAt - now) / 1000));
+    t.textContent = Math.floor(left/60) + ':' + String(left%60).padStart(2,'0');
+    t.className = left <= 10 ? 'hot' : '';
+    if (left <= 10 && left > 0 && left !== lastSec) SND.tick();
+    lastSec = left;
+    $('sub').textContent = `Раунд ${S.round} · дари подарок за свой город`;
+  } else if (S.nextAt){
+    const left = Math.max(0, Math.ceil((S.nextAt - now) / 1000));
+    t.className = 'idle'; t.textContent = '0:' + String(left).padStart(2,'0');
+    $('sub').textContent = 'Следующий раунд скоро';
+  } else {
+    t.className = 'idle'; t.textContent = '--:--';
+    const first = (B().cities || [])[0];
+    $('sub').textContent = B().autoStart && first ? `Подари ${giftLabel(first)} за ${first.name}, и раунд начнётся` : 'Ждём начала раунда';
+  }
+}
+setInterval(clock, 250);
+
+function pop(rowId, text, color, nick){
+  const el = $('row-' + rowId); if (!el) return;
+  const r = el.getBoundingClientRect();
+  const d = document.createElement('div'); d.className = 'pop'; d.style.color = color;
+  d.style.left = (r.right - 120 + R(-20,20)) + 'px'; d.style.top = (r.top + 8) + 'px';
+  d.innerHTML = esc(text) + (nick ? `<small>${esc(nick)}</small>` : '');
+  document.body.appendChild(d); setTimeout(() => d.remove(), 1300);
+  return r;
+}
+function big(text, sub, color, ms = 4200, lm){
+  $('big').innerHTML = (lm ? `<div class="lmbig" style="--c:${esc(color)}">${lmSvg(lm)}</div>` : '') + `<div style="--c:${esc(color)}"><strong>${esc(text)}</strong>${sub ? `<span>${esc(sub)}</span>` : ''}</div>`;
+  clearTimeout(big.t); big.t = setTimeout(() => $('big').innerHTML = '', ms);
+}
+function flash(){ const f = $('flash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
+
+// ---------- события батла ----------
+function onBattle(kind, data, state){
+  S = JSON.parse(JSON.stringify(state));
+  const c = data.city ? city(data.city) : null;
+  if (kind === 'point' && c){
+    const r = pop(c.id, '+' + data.n, c.color, data.nick);
+    if (r) burst(r.right - 60, r.top + 36, c.color, Math.min(60, 12 + data.n * 4));
+    SND.point();
+  } else if (kind === 'penalty' && c){
+    const el = $('row-' + c.id); el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
+    pop(c.id, '−1', '#fe2c55', 'лайки'); SND.minus();
+  } else if (kind === 'win' && c){
+    big(c.name, `побеждает! ${data.score} очк. · побед: ${S.wins[c.id]}`, c.color, 4200, c.id);
+    confetti([c.color, '#ffc93c', '#ffffff'], 320);
+    for (let i=0;i<6;i++) setTimeout(() => firework(i % 2 ? c.color : '#ffc93c'), i*400);
+    SND.win();
+  } else if (kind === 'draw'){
+    big('Ничья!', data.score ? 'никто не вырвался вперёд' : 'в этом раунде не было подарков', '#25f4ee', 3000);
+  } else if (kind === 'resetWins'){
+    flash(); big('Победы сброшены', data.nick ? `${data.nick} дарит Галактику` : 'все начинают с нуля', '#b197fc');
+    confetti(['#b197fc','#25f4ee','#ffffff'], 260); SND.boom();
+  } else if (kind === 'team' && c){
+    $('toast').innerHTML = `${esc(data.nick)} болеет за <b style="color:${esc(c.color)}">${esc(c.name)}</b>`;
+    clearTimeout(onBattle.tt); onBattle.tt = setTimeout(() => $('toast').textContent = '', 4000);
+    SND.point();
+  } else if (kind === 'start'){
+    big('Раунд ' + S.round, 'Поехали!', '#25f4ee', 2200); SND.start();
+  }
+  render();
+}
+
+// ---------- подключение ----------
+const ROOM = (location.pathname.match(/\/u\/([^/]+)\//) || [])[1] || '';
+const local = !!ROOM && !new URLSearchParams(location.search).has('demo');
+const WSURL = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?room=${encodeURIComponent(ROOM)}&role=overlay`;
+if (local) setInterval(() => fetch('/ping').catch(() => {}), 240000);
+function applyConfig(c){
+  const d = window.FX_DEFAULTS;
+  cfg = { ...d, ...c, battle: { ...d.battle, ...(c.battle || {}) } };
+  buildRows();
+}
+if (local){
+  const connect = () => {
+    const ws = new WebSocket(WSURL);
+    ws.onmessage = (e) => {
+      let m; try { m = JSON.parse(e.data); } catch { return; }
+      if (m.t === 'config') applyConfig(m.config);
+      else if (m.t === 'battle'){ skew = (m.now || Date.now()) - Date.now(); onBattle(m.kind, m.data || {}, m.state); }
+    };
+    ws.onclose = () => setTimeout(connect, 2000);
+  };
+  connect();
+} else {
+  document.body.classList.add('demo');
+  if (new URLSearchParams(location.search).has('embed')) document.getElementById('demo').style.display = 'none';
+  const core = window.BattleCore(() => cfg.battle, onBattle, null);
+  setInterval(() => core.tick(Date.now()), 250);
+  const NICKS = ['Аружан','Dimon','Нурик','Мила','zhanbolat','Тёма','Айгерим','sasha.ok'];
+  const nick = () => NICKS[Math.floor(Math.random()*NICKS.length)];
+  $('demoCities').innerHTML = cfg.battle.cities.slice(0, 6).map(c => `<button data-c="${esc(c.id)}" style="--c:${esc(c.color)}">${esc(giftLabel(c))} → ${esc(c.name)}</button>`).join('');
+  $('demo').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.c){ const c = city(b.dataset.c); core.gift({ type:'gift', gift: giftLabel(c), count: 1, coins: 1, nick: nick() }, Date.now()); }
+    else if (b.dataset.d === 'likes') core.like(5000);
+    else if (b.dataset.d === 'galaxy') core.gift({ type:'gift', gift:'Galaxy', count:1, coins:1000, nick: nick() }, Date.now());
+    else if (b.dataset.d === 'finish') core.finish(Date.now());
+    else if (b.dataset.d === 'auto') toggleAuto();
+  });
+  // Автодемо: «зрители» сами дарят подарки, как на настоящем стриме
+  let autoT = null;
+  function autoStep(){
+    const cs = cfg.battle.cities, w = cs.map((c, i) => i < 6 ? 2.2 - i * .25 : .5);
+    let r = Math.random() * w.reduce((a, b) => a + b), k = 0; while ((r -= w[k]) > 0) k++;
+    const c = cs[Math.min(k, cs.length - 1)];
+    core.gift({ type:'gift', gift: giftLabel(c), count: Math.random() < .15 ? 5 : 1, coins: 1, nick: nick() }, Date.now());
+    if (Math.random() < .3) core.like(Math.floor(R(200, 900)));
+    if (Math.random() < .25){ const t = cs[Math.floor(Math.random()*cs.length)]; const n = nick(); core.chat({ type:'chat', user: n, nick: n, text: 'Я за ' + t.name + '!' }); core.gift({ type:'gift', user: n, nick: n, gift: 'Finger Heart', count: 1, coins: 5 }, Date.now()); }
+    autoT = setTimeout(autoStep, R(500, 1400));
+  }
+  function toggleAuto(){
+    if (autoT){ clearTimeout(autoT); autoT = null; $('autoBtn').textContent = 'Запустить автодемо'; }
+    else { $('autoBtn').textContent = 'Остановить автодемо'; autoStep(); }
+  }
+  autoStep();
+  buildRows();
+}
+buildRows();
+}
+</script>
+</body>
+</html>

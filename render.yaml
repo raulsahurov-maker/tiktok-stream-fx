@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: tiktok-stream-fx
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /ping
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: EULER_API_KEY
+        sync: false

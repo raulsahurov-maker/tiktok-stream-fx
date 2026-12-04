@@ -1,0 +1,250 @@
+// TikTok Stream FX — сервер для многих стримеров.
+// У каждого стримера своя «комната» по нику TikTok: /u/<ник>/ — панель, /u/<ник>/overlay.html и /u/<ник>/battle.html — оверлеи.
+// Панель защищена секретным ключом, оверлеи открываются без ключа (только показывают).
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { WebSocketServer } from 'ws';
+import { TikTokLiveConnection, WebcastEvent, ControlEvent } from 'tiktok-live-connector';
+
+const DIR = path.dirname(fileURLToPath(import.meta.url));
+const PUB = path.join(DIR, 'public');
+const DATA = process.env.DATA_DIR || path.join(DIR, 'data');
+const PORT = Number(process.env.PORT) || 3000;
+const HOST = process.env.HOST || (process.env.RENDER || process.env.PORT ? '0.0.0.0' : '127.0.0.1');
+const MAX_ROOMS = Number(process.env.MAX_ROOMS) || 300;
+const IDLE_MS = 10 * 60 * 1000; // через 10 минут без зрителей-оверлеев и панели отключаемся от TikTok
+try { fs.mkdirSync(DATA, { recursive: true }); } catch {}
+
+// ---------- общие файлы: настройки по умолчанию и логика батла ----------
+const ctx = vm.createContext({ window: {} });
+vm.runInContext(fs.readFileSync(path.join(PUB, 'defaults.js'), 'utf8'), ctx);
+vm.runInContext(fs.readFileSync(path.join(PUB, 'battle-core.js'), 'utf8'), ctx);
+const DEFAULTS = JSON.parse(JSON.stringify(ctx.window.FX_DEFAULTS));
+const withDefaults = (c = {}) => ({ ...DEFAULTS, ...c, boss: { ...DEFAULTS.boss, ...(c.boss || {}) }, battle: { ...DEFAULTS.battle, ...(c.battle || {}) } });
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+const cleanId = (s) => String(s || '').trim().replace(/^@/, '').toLowerCase();
+const validId = (s) => /^[a-z0-9._]{2,30}$/.test(s);
+const hash = (k) => crypto.createHash('sha256').update(String(k)).digest('hex');
+
+// ---------- комнаты ----------
+const rooms = new Map();
+
+function roomFile(id) { return path.join(DATA, id + '.json'); }
+function loadRoom(id) {
+  try { return JSON.parse(fs.readFileSync(roomFile(id), 'utf8')); } catch { return null; }
+}
+
+function getRoom(id, create) {
+  let r = rooms.get(id);
+  if (r) return r;
+  const saved = loadRoom(id);
+  if (!saved && !create) return null;
+  if (!saved && rooms.size >= MAX_ROOMS) return null;
+  r = {
+    id,
+    keyHash: saved?.keyHash || null,
+    config: withDefaults(saved?.config || clone(DEFAULTS)),
+    status: { state: 'offline', username: id, error: '', viewers: 0, gifts: [] },
+    clients: new Set(),
+    conn: null, wanted: false, retryTimer: null, lastActive: Date.now(), saveT: null
+  };
+  const savedBattle = saved?.battle ? { wins: saved.battle.wins || {}, round: saved.battle.round || 0, imgs: saved.battle.imgs || {}, teams: saved.battle.teams || {} } : null;
+  r.battle = ctx.window.BattleCore(() => r.config.battle, (kind, data, state) => {
+    send(r, { t: 'battle', kind, data, state, now: Date.now() });
+    persist(r);
+  }, savedBattle);
+  rooms.set(id, r);
+  return r;
+}
+
+function persist(r) {
+  clearTimeout(r.saveT);
+  r.saveT = setTimeout(() => {
+    const st = r.battle.state();
+    const data = { keyHash: r.keyHash, config: r.config, battle: { wins: st.wins, round: st.round, imgs: st.imgs, teams: st.teams } };
+    fs.writeFile(roomFile(r.id), JSON.stringify(data), () => {});
+  }, 1000);
+}
+
+function send(r, obj) {
+  const s = JSON.stringify(obj);
+  r.clients.forEach((c) => c.readyState === 1 && c.send(s));
+}
+const setStatus = (r, patch) => { Object.assign(r.status, patch); send(r, { t: 'status', status: r.status }); };
+
+function onEvent(r, ev) {
+  r.lastActive = Date.now();
+  send(r, { t: 'event', ev });
+  if (ev.type === 'gift') r.battle.gift(ev, Date.now());
+  else if (ev.type === 'like') r.battle.like(ev.likes);
+  else if (ev.type === 'chat') r.battle.chat(ev);
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const r of rooms.values()) {
+    r.battle.tick(now);
+    // никто не смотрит — отключаемся от TikTok и выгружаем комнату из памяти
+    if (r.clients.size === 0 && now - r.lastActive > IDLE_MS) {
+      disconnectTikTok(r, true);
+      clearTimeout(r.saveT); persistNow(r);
+      rooms.delete(r.id);
+    }
+  }
+}, 250);
+function persistNow(r) {
+  const st = r.battle.state();
+  try { fs.writeFileSync(roomFile(r.id), JSON.stringify({ keyHash: r.keyHash, config: r.config, battle: { wins: st.wins, round: st.round, imgs: st.imgs, teams: st.teams } })); } catch {}
+}
+
+// ---------- TikTok LIVE ----------
+const who = (d) => {
+  const u = d?.user || {};
+  const pic = u.profilePicture || {};
+  return { user: u.uniqueId || '', nick: u.nickname || u.uniqueId || 'Аноним', avatar: (pic.urls || pic.url || [])[0] || '' };
+};
+
+function disconnectTikTok(r, manual) {
+  if (manual) r.wanted = false;
+  clearTimeout(r.retryTimer);
+  if (r.conn) { try { r.conn.removeAllListeners?.(); r.conn.disconnect(); } catch {} r.conn = null; }
+  if (manual) setStatus(r, { state: 'offline', error: '' });
+}
+function scheduleRetry(r) {
+  clearTimeout(r.retryTimer);
+  if (r.wanted) r.retryTimer = setTimeout(() => connectTikTok(r), 20000);
+}
+
+async function connectTikTok(r) {
+  disconnectTikTok(r, false);
+  r.wanted = true;
+  setStatus(r, { state: 'connecting', error: '' });
+  const c = new TikTokLiveConnection(r.id, { enableExtendedGiftInfo: true, signApiKey: process.env.EULER_API_KEY || undefined });
+  r.conn = c;
+  const emit = (ev) => onEvent(r, ev);
+
+  c.on(WebcastEvent.GIFT, (d) => {
+    const det = d.giftDetails || {}, ext = d.extendedGiftInfo || {};
+    const type = det.giftType ?? ext.type;
+    if (type === 1 && !d.repeatEnd) return; // серия ещё идёт
+    const gift = det.giftName || ext.name || `Gift ${d.giftId}`;
+    if (!r.status.gifts.includes(gift)) setStatus(r, { gifts: [gift, ...r.status.gifts].slice(0, 40) });
+    emit({ type: 'gift', ...who(d), gift, giftId: d.giftId, count: d.repeatCount || 1, coins: det.diamondCount || ext.diamond_count || 0, img: det.giftImage?.giftPictureUrl || ext.image?.url_list?.[0] || '' });
+  });
+  c.on(WebcastEvent.LIKE, (d) => emit({ type: 'like', ...who(d), likes: d.likeCount || 1, total: d.totalLikeCount || 0 }));
+  c.on(WebcastEvent.FOLLOW, (d) => emit({ type: 'follow', ...who(d) }));
+  c.on(WebcastEvent.SHARE, (d) => emit({ type: 'share', ...who(d) }));
+  c.on(WebcastEvent.CHAT, (d) => emit({ type: 'chat', ...who(d), text: d.comment || '' }));
+  c.on(WebcastEvent.ROOM_USER, (d) => { if (d.viewerCount != null) setStatus(r, { viewers: d.viewerCount }); });
+  c.on(WebcastEvent.STREAM_END, () => { setStatus(r, { state: 'offline', error: 'Стрим завершён' }); scheduleRetry(r); });
+  c.on(ControlEvent.DISCONNECTED, () => {
+    if (r.conn !== c) return;
+    setStatus(r, { state: 'offline', error: 'Соединение потеряно, переподключаюсь…' });
+    scheduleRetry(r);
+  });
+
+  try {
+    await c.connect();
+    if (r.conn !== c) return;
+    setStatus(r, { state: 'live', error: '' });
+    console.log(`✔ @${r.id} подключён`);
+  } catch (e) {
+    if (r.conn !== c) return;
+    const offline = e?.name === 'UserOfflineError' || /offline|not live/i.test(e?.message || '');
+    const limit = /rate.?limit|429/i.test(e?.message || '');
+    const msg = offline ? 'Стрим сейчас не идёт. Как только начнёшь эфир — подключусь сам.'
+      : limit ? 'TikTok-сервис временно ограничил подключения. Пробую снова через 20 секунд.'
+      : `Не удалось подключиться: ${e?.message || e}`;
+    setStatus(r, { state: 'offline', error: msg });
+    scheduleRetry(r);
+  }
+}
+
+// ---------- HTTP ----------
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml' };
+function serveFile(res, file, extraHeaders = {}) {
+  fs.readFile(file, (err, buf) => {
+    if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Не найдено'); }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache', ...extraHeaders });
+    res.end(buf);
+  });
+}
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://x');
+  let p = decodeURIComponent(url.pathname);
+  if (p === '/ping') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok'); }
+  if (p === '/' || p === '/index.html') return serveFile(res, path.join(PUB, 'start.html'));
+  if (p === '/robots.txt') return serveFile(res, path.join(PUB, 'robots.txt'));
+  const m = p.match(/^\/u\/([^/]+)(\/.*)?$/);
+  if (m) {
+    const id = cleanId(m[1]);
+    if (!validId(id)) { res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Неверный ник'); }
+    if (!m[2]) { res.writeHead(302, { Location: `/u/${id}/` }); return res.end(); }
+    let f = m[2] === '/' ? '/index.html' : m[2];
+    const file = path.normalize(path.join(PUB, f));
+    if (!file.startsWith(PUB) || f === '/start.html') { res.writeHead(403); return res.end(); }
+    // оверлеи и панель не должны попадать в поиск
+    return serveFile(res, file, { 'X-Robots-Tag': 'noindex' });
+  }
+  // общие файлы (скрипты) для стартовой страницы
+  const file = path.normalize(path.join(PUB, p));
+  if (!file.startsWith(PUB)) { res.writeHead(403); return res.end(); }
+  serveFile(res, file);
+});
+
+// ---------- WebSocket ----------
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 256 * 1024 });
+wss.on('connection', (ws, req) => {
+  const q = new URL(req.url, 'http://x').searchParams;
+  const id = cleanId(q.get('room'));
+  if (!validId(id)) return ws.close(1008, 'bad room');
+  const role = q.get('role') === 'panel' ? 'panel' : 'overlay';
+  const r = getRoom(id, role === 'panel');
+  if (!r) { ws.send(JSON.stringify({ t: 'noroom' })); return ws.close(); }
+  ws.isOwner = false;
+  r.clients.add(ws); r.lastActive = Date.now();
+  ws.send(JSON.stringify({ t: 'config', config: r.config }));
+  ws.send(JSON.stringify({ t: 'status', status: r.status }));
+  ws.send(JSON.stringify({ t: 'battle', kind: 'state', data: {}, state: r.battle.state(), now: Date.now() }));
+  ws.on('close', () => { r.clients.delete(ws); r.lastActive = Date.now(); });
+  ws.on('message', (raw) => {
+    let m; try { m = JSON.parse(raw); } catch { return; }
+    r.lastActive = Date.now();
+    if (m.t === 'hello') {
+      const k = String(m.key || '');
+      if (k.length < 16) return ws.send(JSON.stringify({ t: 'denied' }));
+      if (!r.keyHash) { r.keyHash = hash(k); persist(r); }
+      if (hash(k) !== r.keyHash) return ws.send(JSON.stringify({ t: 'denied' }));
+      ws.isOwner = true;
+      // сервер мог перезапуститься и забыть настройки — берём их из браузера стримера
+      if (m.restore && m.config && Array.isArray(m.config.rules) && !loadRoom(r.id)?.config) {
+        r.config = withDefaults(m.config); persist(r); send(r, { t: 'config', config: r.config });
+      }
+      return ws.send(JSON.stringify({ t: 'welcome' }));
+    }
+    if (!ws.isOwner) return; // всё остальное — только владельцу
+    if (m.t === 'connect') connectTikTok(r);
+    else if (m.t === 'disconnect') disconnectTikTok(r, true);
+    else if (m.t === 'saveConfig' && m.config && Array.isArray(m.config.rules)) {
+      r.config = withDefaults(m.config); persist(r); send(r, { t: 'config', config: r.config });
+    }
+    else if (m.t === 'test' && m.ev && typeof m.ev.type === 'string') onEvent(r, { ...m.ev, test: true });
+    else if (m.t === 'reset') send(r, { t: 'reset', what: m.what });
+    else if (m.t === 'battleCmd') {
+      const now = Date.now(), b = r.battle;
+      ({ start: () => b.start(now), finish: () => b.finish(now), stop: () => b.stop(), resetWins: () => b.resetWins(''), resetRound: () => b.resetRound() })[m.cmd]?.();
+    }
+  });
+});
+
+// пинг, чтобы обрывы соединений замечались
+setInterval(() => wss.clients.forEach((ws) => { if (ws.readyState === 1) ws.ping(); }), 30000);
+
+server.listen(PORT, HOST, () => {
+  console.log(`\n  TikTok Stream FX запущен: http://localhost:${PORT}\n`);
+});

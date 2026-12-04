@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stream FX — эффекты за подарки и батл городов для TikTok LIVE</title>
+<meta name="description" content="Бесплатные эффекты для TikTok-стрима: дождь роз за подарки, салют, босс, цели по лайкам и батл городов Казахстана с таймером. Оверлей для OBS и TikTok LIVE Studio без установки.">
+<meta property="og:title" content="Stream FX — эффекты за подарки и батл городов для TikTok LIVE">
+<meta property="og:description" content="Роза — дождь из роз, Галактика — салют. Батл городов Казахстана: Алматы, Астана, Шымкент и ещё 17 городов.">
+<meta property="og:type" content="website">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700;900&family=Manrope:wght@500;700;800&display=swap">
+<style>
+/* VOICE: дерзко и празднично, как сам TikTok LIVE, но без лишних слов
+   IDEA: экран телефона со стримом — сайт показывает живой оверлей прямо в телефоне
+   PICTURE: телефон с работающим демо батла городов
+   COLOUR and TYPE: глубокий ночной фон #0b0a14, бирюза #25f4ee, красный #fe2c55, золото #ffc93c; Unbounded + Manrope
+   LAYOUT: первый экран — заголовок, поле ника и телефон; дальше три шага, возможности, вопросы */
+:root{color-scheme:dark;--bg:#0b0a14;--card:#15131f;--line:#2a2638;--ink:#f3f1fa;--mute:#a7a2ba;--cy:#25f4ee;--rd:#fe2c55;--gd:#ffc93c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Unbounded,sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+a{color:var(--cy)}
+.band{padding:clamp(28px,5vw,72px) max(5vw,16px)}
+.in{max-width:1180px;margin:0 auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hero{background:radial-gradient(80% 90% at 85% 30%,#2b1b52 0,transparent 60%),radial-gradient(60% 60% at 10% 90%,#0f3a44 0,transparent 60%)}
+.hero .in{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:clamp(24px,5vw,64px);align-items:center}
+.hero h1{font-size:clamp(32px,5vw,54px);font-weight:900}
+.hero h1 em{font-style:normal;color:var(--cy);text-shadow:3px 3px 0 var(--rd)}
+.lead{font-size:19px;color:var(--mute);margin:18px 0 26px;max-width:36em}
+form{display:flex;gap:10px;flex-wrap:wrap;max-width:520px}
+.nick{flex:1 1 240px;display:flex;align-items:center;background:#0d0c16;border:2px solid var(--line);border-radius:14px;padding-left:14px}
+.nick:focus-within{border-color:var(--cy)}
+.nick span{color:var(--mute);font-weight:800;font-size:18px}
+.nick input{flex:1;font:700 18px Manrope,sans-serif;color:var(--ink);background:none;border:0;outline:0;padding:14px 12px 14px 4px;min-height:54px}
+button{font:800 17px Manrope,sans-serif;min-height:54px;padding:0 24px;border:0;border-radius:14px;background:var(--rd);color:#fff;cursor:pointer;box-shadow:4px 4px 0 var(--cy)}
+button:hover{transform:translate(-1px,-1px);box-shadow:5px 5px 0 var(--cy)}
+button:focus-visible{outline:3px solid var(--gd);outline-offset:2px}
+#err{color:#ffb3c1;min-height:24px;margin-top:8px;font-size:15px}
+.note{color:var(--mute);font-size:14px;margin-top:6px}
+.phone{justify-self:center;width:min(340px,80vw);aspect-ratio:9/18.5;border-radius:44px;padding:12px;background:linear-gradient(145deg,#2c2840,#121019);box-shadow:0 30px 80px #000a,inset 0 0 0 2px #3b3552}
+.phone .scr{position:relative;width:100%;height:100%;border-radius:34px;overflow:hidden;background:#06070f}
+.phone iframe{position:absolute;top:0;left:0;width:540px;height:1110px;border:0;transform-origin:0 0}
+.phone .badge{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:2;background:var(--rd);color:#fff;font:800 12px Manrope;padding:3px 9px;border-radius:6px}
+@media(max-width:820px){.hero .in{grid-template-columns:minmax(0,1fr)}.phone{width:min(300px,78vw)}}
+</style>
+<section class="band hero">
+  <div class="in">
+    <div>
+      <h1>Подарок на стриме — <em>шоу на экране</em></h1>
+      <p class="lead">Бесплатные эффекты для TikTok LIVE. Роза — дождь из роз, TikTok — тряска, Галактика — салют. Босс, которого бьют подарками, цели по лайкам и батл городов Казахстана с таймером. Ничего устанавливать не нужно.</p>
+      <form id="go">
+        <label class="nick"><span>@</span><input id="nick" placeholder="твой ник в TikTok" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Ник в TikTok"></label>
+        <button type="submit">Начать</button>
+      </form>
+      <div id="err" role="alert"></div>
+      <p class="note">Откроется твоя панель: там настраиваешь, что происходит за каждый подарок, и берёшь ссылки для OBS или TikTok LIVE Studio.</p>
+    </div>
+    <div class="phone" aria-label="Пример: батл городов на стриме"><div class="scr"><span class="badge">LIVE</span><iframe id="demo" src="/u/demo/battle.html?demo&amp;embed" title="Демо батла городов" loading="lazy" tabindex="-1"></iframe></div></div>
+  </div>
+</section>
+
+<style>
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:26px;counter-reset:s}
+.step{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px}
+.step b{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--cy);color:#04201f;font:900 20px Unbounded,sans-serif;margin-bottom:14px}
+.step h3{font-size:18px;margin-bottom:8px}.step p{margin:0;color:var(--mute)}
+h2{font-size:clamp(24px,3.4vw,36px)}
+@media(max-width:820px){.steps{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band">
+  <div class="in">
+    <h2>Три шага до первого эффекта</h2>
+    <div class="steps">
+      <div class="step"><b>1</b><h3>Введи свой ник</h3><p>Получишь личную панель. Она запоминает тебя в этом браузере, а секретная ссылка откроет её на другом устройстве.</p></div>
+      <div class="step"><b>2</b><h3>Добавь оверлей</h3><p>В OBS или TikTok LIVE Studio добавь источник «Браузер» со ссылкой из панели. Фон прозрачный, размер 1080×1920.</p></div>
+      <div class="step"><b>3</b><h3>Начни эфир</h3><p>Нажми «Подключить» — и подарки зрителей сами запускают эффекты. Проверить можно кнопками теста.</p></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.feat{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin-top:26px}
+.f{border-radius:20px;padding:22px;border:1px solid var(--line);background:linear-gradient(160deg,#1a1628,#11101a)}
+.f h3{font-size:17px;margin-bottom:8px}.f p{margin:0;color:var(--mute)}
+.f i{display:block;width:40px;height:6px;border-radius:9px;margin-bottom:14px;background:var(--c)}
+</style>
+<section class="band" style="background:#0e0d18">
+  <div class="in">
+    <h2>Что умеет</h2>
+    <div class="feat">
+      <div class="f" style="--c:var(--rd)"><i></i><h3>Эффекты за подарки</h3><p>Дождь роз, фонтан сердец, пончики, монеты, конфетти, салют, тряска, вспышка, плашка с ником и большой текст. Любой подарок — любой эффект.</p></div>
+      <div class="f" style="--c:var(--gd)"><i></i><h3>Батл городов</h3><p>20 городов Казахстана с их достопримечательностями: Байтерек, Коктобе, мавзолей Ясави. Раунд 4 минуты, город выбирают подарком или в чате.</p></div>
+      <div class="f" style="--c:var(--cy)"><i></i><h3>Босс и цели</h3><p>Злой Пончик теряет здоровье от подарков и лайков. Цель по лайкам с полоской и топ донатеров.</p></div>
+      <div class="f" style="--c:#b197fc"><i></i><h3>Команды в чате</h3><p>Зрители пишут «!салют» или «!сердце» — эффект срабатывает, с паузой против спама.</p></div>
+    </div>
+  </div>
+</section>
+
+<style>
+details{border-bottom:1px solid var(--line);padding:16px 0}
+summary{cursor:pointer;font-weight:800;font-size:18px}
+details p{color:var(--mute);margin:10px 0 0;max-width:62em}
+footer{color:var(--mute);font-size:14px}
+</style>
+<section class="band">
+  <div class="in">
+    <h2 style="margin-bottom:10px">Вопросы</h2>
+    <details><summary>Это бесплатно?</summary><p>Да. Нужен только аккаунт TikTok, с которого ты ведёшь эфир.</p></details>
+    <details><summary>Где добавить оверлей?</summary><p>В OBS: Источники → «+» → «Браузер», вставь ссылку из панели, размер 1080×1920. В TikTok LIVE Studio: «Добавить источник» → «Ссылка». Чтобы звуки эффектов шли в эфир, в OBS включи «Управлять звуком через OBS».</p></details>
+    <details><summary>Почему подарок не срабатывает?</summary><p>Названия подарков в TikTok зависят от страны. В панели есть блок «Подарки на этом стриме» — там точные названия, их можно вписать в правила или в города батла.</p></details>
+    <details><summary>Можно ли с телефона?</summary><p>Эффекты выводятся через оверлей, а он работает в OBS и TikTok LIVE Studio на компьютере. Панель управления открывается и с телефона.</p></details>
+    <details><summary>Это официальный сервис TikTok?</summary><p>Нет. Сайт читает события эфира через неофициальную библиотеку. Если TikTok что-то поменяет, возможны перерывы.</p></details>
+  </div>
+</section>
+<footer class="band" style="padding-top:0"><div class="in">Stream FX · эффекты и батл городов для TikTok LIVE</div></footer>
+
+<script>
+{
+  const f = document.getElementById('go'), inp = document.getElementById('nick'), err = document.getElementById('err');
+  f.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = inp.value.trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?tiktok\.com\/@/i, '').split(/[/?]/)[0].toLowerCase();
+    if (!/^[a-z0-9._]{2,30}$/.test(v)) { err.textContent = 'Ник TikTok — это латинские буквы, цифры, точка и _, например aruzhan.live'; inp.focus(); return; }
+    location.href = '/u/' + encodeURIComponent(v) + '/';
+  });
+  // демо в телефоне подгоняем под размер экрана телефона
+  const fr = document.getElementById('demo');
+  const fit = () => { const w = fr.parentElement.clientWidth, h = fr.parentElement.clientHeight; fr.style.transform = `scale(${w / 540})`; fr.style.height = (h / (w / 540)) + 'px'; };
+  new ResizeObserver(fit).observe(fr.parentElement); fit();
+}
+</script>
+</body>
+</html>
