@@ -3,8 +3,9 @@
 window.BattleCore = function (getCfg, emit, saved) {
   const s = Object.assign({ running: false, endsAt: 0, nextAt: 0, round: 0, scores: {}, wins: {}, likeAcc: 0, imgs: {}, teams: {}, stopped: false }, saved || {});
   s.teams = s.teams || {};
-  const list = (str) => String(str || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
-  const matches = (str, ev) => { const n = list(str); return n.includes(String(ev.gift || '').toLowerCase()) || n.includes(String(ev.giftId)); };
+  const norm = (x) => String(x || '').toLowerCase().replace(/[’`´]/g, "'").replace(/\s+/g, ' ').trim();
+  const list = (str) => String(str || '').split(',').map(norm).filter(Boolean);
+  const matches = (str, ev) => { const n = list(str); return n.includes(norm(ev.gift)) || n.includes(String(ev.giftId)); };
   const cities = () => getCfg().cities || [];
   const top = () => {
     let best = null, bs = 0, tie = false;

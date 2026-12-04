@@ -24,7 +24,15 @@ const ctx = vm.createContext({ window: {} });
 vm.runInContext(fs.readFileSync(path.join(PUB, 'defaults.js'), 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(path.join(PUB, 'battle-core.js'), 'utf8'), ctx);
 const DEFAULTS = JSON.parse(JSON.stringify(ctx.window.FX_DEFAULTS));
-const withDefaults = (c = {}) => ({ ...DEFAULTS, ...c, boss: { ...DEFAULTS.boss, ...(c.boss || {}) }, battle: { ...DEFAULTS.battle, ...(c.battle || {}) } });
+const fixCities = (b) => {
+  // подарки, которых нет в TikTok (были в прошлых версиях), меняем на настоящие
+  if (Array.isArray(b.cities)) b.cities = b.cities.map((c) => {
+    const def = DEFAULTS.battle.cities.find((d) => d.id === c.id);
+    return def && DEFAULTS.oldCityGifts?.[c.id] === c.gift ? { ...c, gift: def.gift } : c;
+  });
+  return b;
+};
+const withDefaults = (c = {}) => ({ ...DEFAULTS, ...c, oldCityGifts: undefined, boss: { ...DEFAULTS.boss, ...(c.boss || {}) }, battle: fixCities({ ...DEFAULTS.battle, ...(c.battle || {}) }) });
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
 const cleanId = (s) => String(s || '').trim().replace(/^@/, '').toLowerCase();

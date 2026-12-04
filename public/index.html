@@ -170,7 +170,7 @@ aside{display:grid;gap:16px;position:sticky;top:150px}
       <h2 style="margin:16px 0 8px;font-size:15px">Города и их подарки</h2>
       <div id="cities"></div>
       <div class="row"><button type="button" id="addCity">+ Город</button><button type="button" id="resetCities">Вернуть все 20 городов</button><button type="button" class="pri" id="save3">Сохранить</button></div>
-      <p class="mute"><b>Два способа набрать очки.</b> 1) Подарок города: 1 подарок = 1 очко. 2) Город через чат: зритель пишет, например, «Я из Тараза» — и любые его подарки идут Таразу (1 монета = 1 очко). Это выручает, если подарка какого-то города нет в твоей стране.<br>Подарок можно указать несколькими названиями через запятую. Проверь точные названия в блоке «Подарки на этом стриме» — в разных странах TikTok они разные.</p>
+      <p class="mute"><b>Два способа набрать очки.</b> 1) Подарок города: 1 подарок = 1 очко. 2) Город через чат: зритель пишет, например, «Я из Тараза» — и любые его подарки идут Таразу (1 монета = 1 очко). Это выручает, если подарка какого-то города нет в твоей стране.<br>Подарок можно указать несколькими названиями через запятую. При вводе выпадает список настоящих подарков TikTok с ценой.<br><b>Подарки за 1 монету:</b> <span id="oneCoin">загружаю…</span><br> Проверь точные названия в блоке «Подарки на этом стриме» — в разных странах TikTok они разные.</p>
       <div class="tests" id="btests"></div>
     </section>
   </main>
@@ -338,7 +338,7 @@ function renderBattle(){
   const b = cfg.battle;
   $('bTitle').value = b.title; $('bDur').value = b.duration; $('bPause').value = b.pause; $('bPts').value = b.pointsPerGift;
   $('bLikes').value = b.likePenalty; $('bReset').value = b.resetGift; $('bAuto').checked = b.autoStart; $('bLoop').checked = b.autoRestart; $('bShow').value = b.cols || 6; $('bChat').checked = !!b.chatTeams; $('bWins').checked = b.showWins !== false;
-  $('cities').innerHTML = b.cities.map((c, i) => `<div class="crow" data-i="${i}"><input data-k="name" value="${esc(c.name)}" placeholder="Город" aria-label="Город"><input data-k="gift" value="${esc(c.gift)}" placeholder="Подарок, например Rose, Роза" aria-label="Подарок"><input data-k="alias" value="${esc(c.alias || '')}" placeholder="Как пишут в чате" aria-label="Как пишут в чате"><input data-k="color" type="color" value="${esc(c.color)}" aria-label="Цвет"><button type="button" class="del" aria-label="Удалить город">✕</button></div>`).join('');
+  $('cities').innerHTML = b.cities.map((c, i) => `<div class="crow" data-i="${i}"><input data-k="name" value="${esc(c.name)}" placeholder="Город" aria-label="Город"><input data-k="gift" list="giftNames" value="${esc(c.gift)}" placeholder="Подарок, например Rose" aria-label="Подарок"><input data-k="alias" value="${esc(c.alias || '')}" placeholder="Как пишут в чате" aria-label="Как пишут в чате"><input data-k="color" type="color" value="${esc(c.color)}" aria-label="Цвет"><button type="button" class="del" aria-label="Удалить город">✕</button></div>`).join('');
   $('btests').innerHTML = b.cities.map((c, i) => `<button type="button" data-bt="${i}">+1 ${esc(c.name)}</button>`).join('') + '<button type="button" data-bt="likes">+5000 лайков</button><button type="button" data-bt="reset">Галактика</button>';
   renderBStat();
 }
@@ -372,6 +372,17 @@ function renderBStat(){
     cfg.battle.cities.map(c => `<div style="--c:${esc(c.color)}">${esc(c.name)}<b>${bState.scores[c.id] || 0}</b><span class="mute">побед: ${bState.wins[c.id] || 0}</span></div>`).join('');
 }
 setInterval(renderBStat, 1000);
+
+// ----- подсказки с настоящими подарками TikTok -----
+fetch('/gifts.json').then(r => r.json()).then(list => {
+  const dl = document.createElement('datalist'); dl.id = 'giftNames';
+  const seen = new Set();
+  dl.innerHTML = list.filter(g => { const k = g.name.trim(); if (seen.has(k)) return false; seen.add(k); return true; })
+    .map(g => `<option value="${esc(g.name.trim())}">${g.coins} монет</option>`).join('');
+  document.body.appendChild(dl);
+  const one = list.filter(g => g.coins === 1).map(g => g.name.trim());
+  const el = $('oneCoin'); if (el) el.textContent = [...new Set(one)].join(', ');
+}).catch(() => {});
 
 // ----- вкладки -----
 $('burl2').textContent = $('burl').textContent;

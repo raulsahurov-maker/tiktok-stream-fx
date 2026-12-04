@@ -302,7 +302,8 @@ function run(rule, ev){
   const text = fill(rule.text || defaultText(ev), ev);
   (rule.fx || []).forEach(k => FX[k] && FX[k](ev, text));
 }
-const names = (s) => String(s || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+const normN = (x) => String(x || '').toLowerCase().replace(/[’`´]/g, "'").replace(/\s+/g, ' ').trim();
+const names = (s) => String(s || '').split(',').map(normN).filter(Boolean);
 const cool = {};
 
 // ---------- босс и цели ----------
@@ -344,7 +345,7 @@ function handle(ev){
     bossHit(total || ev.count, ev);
     rules.filter(r => r.on === 'gift').forEach(r => {
       const ns = names(r.match);
-      const ok = ns.includes('*') || ns.includes(String(ev.gift).toLowerCase()) || ns.includes(String(ev.giftId));
+      const ok = ns.includes('*') || ns.includes(normN(ev.gift)) || ns.includes(String(ev.giftId));
       if (ok && total >= (Number(r.min) || 0)) run(r, ev);
     });
   } else if (ev.type === 'like'){
