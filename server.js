@@ -160,9 +160,32 @@ async function connectTikTok(r) {
     const msg = offline ? 'Стрим сейчас не идёт. Как только начнёшь эфир — подключусь сам.'
       : limit ? 'TikTok-сервис временно ограничил подключения. Пробую снова через 20 секунд.'
       : `Не удалось подключиться: ${e?.message || e}`;
+    console.warn(`✖ @${r.id}: ${e?.name || 'Error'}: ${e?.message || e}`);
     setStatus(r, { state: 'offline', error: msg });
     scheduleRetry(r);
   }
+}
+
+// ---------- диагностика: /diag?u=ник — по шагам проверяет подключение к TikTok ----------
+let diagBusy = false;
+async function diag(u) {
+  const steps = [];
+  const step = async (name, fn) => {
+    const t0 = Date.now();
+    try { const v = await fn(); steps.push({ step: name, ok: true, ms: Date.now() - t0, value: typeof v === 'object' ? JSON.stringify(v).slice(0, 300) : v }); return v; }
+    catch (e) { steps.push({ step: name, ok: false, ms: Date.now() - t0, error: `${e?.name || 'Error'}: ${e?.message || e}`.slice(0, 600), cause: String(e?.exception?.message || e?.cause?.message || '').slice(0, 300) }); return undefined; }
+  };
+  const c = new TikTokLiveConnection(u, { signApiKey: process.env.EULER_API_KEY || undefined });
+  await step('fetchIsLive', () => c.fetchIsLive());
+  await step('fetchRoomId', () => c.fetchRoomId());
+  const st = await step('connect', () => Promise.race([c.connect(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout 25s')), 25000))]));
+  if (st) {
+    let got = 0; c.on(WebcastEvent.CHAT, () => got++); c.on(WebcastEvent.LIKE, () => got++); c.on(WebcastEvent.GIFT, () => got++); c.on(WebcastEvent.ROOM_USER, () => got++);
+    await new Promise((res) => setTimeout(res, 8000));
+    steps.push({ step: 'events in 8s', ok: got > 0, value: got });
+  }
+  try { c.disconnect(); } catch {}
+  return { user: u, apiKey: !!process.env.EULER_API_KEY, node: process.version, steps };
 }
 
 // ---------- HTTP ----------
@@ -179,7 +202,15 @@ const server = http.createServer((req, res) => {
   let p = decodeURIComponent(url.pathname);
   if (p === '/ping') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok'); }
   if (p === '/' || p === '/index.html') return serveFile(res, path.join(PUB, 'start.html'));
-  if (p === '/robots.txt') return serveFile(res, path.join(PUB, 'robots.txt'));
+  if (p === '/diag') {
+    const u = cleanId(url.searchParams.get('u'));
+    if (!validId(u)) { res.writeHead(400); return res.end('u=ник'); }
+    if (diagBusy) { res.writeHead(429); return res.end('busy'); }
+    diagBusy = true;
+    return diag(u).then((d) => { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(d, null, 2)); })
+      .catch((e) => { res.writeHead(500); res.end(String(e)); }).finally(() => { diagBusy = false; });
+  }
+    if (p === '/robots.txt') return serveFile(res, path.join(PUB, 'robots.txt'));
   const m = p.match(/^\/u\/([^/]+)(\/.*)?$/);
   if (m) {
     const id = cleanId(m[1]);
