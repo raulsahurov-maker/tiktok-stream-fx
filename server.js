@@ -103,6 +103,37 @@ function persistNow(r) {
 }
 
 // ---------- TikTok LIVE ----------
+// Список подарков TikTok (номер → название, цена, картинка). Без него подарок приходит только с номером.
+// Берём напрямую у TikTok (бесплатно), кэш общий для всех комнат, обновляется раз в 6 часов.
+const GIFTS = new Map();
+let giftsAt = 0, giftsLoading = null;
+function loadGifts(roomId) {
+  if (GIFTS.size && Date.now() - giftsAt < 6 * 3600 * 1000) return Promise.resolve();
+  if (giftsLoading) return giftsLoading;
+  giftsLoading = (async () => {
+    const url = `https://webcast.tiktok.com/webcast/gift/list/?aid=1988&app_language=en&app_name=tiktok_web&device_platform=web_pc${roomId ? '&room_id=' + roomId : ''}`;
+    const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36' }, signal: AbortSignal.timeout(15000) });
+    const j = await r.json();
+    const list = j?.data?.gifts || [];
+    for (const g of list) GIFTS.set(String(g.id), { name: g.name, coins: g.diamond_count || 0, type: g.type, img: g.image?.url_list?.[0] || g.icon?.url_list?.[0] || '' });
+    if (list.length) giftsAt = Date.now();
+    console.log(`  Список подарков: ${list.length}`);
+  })().catch((e) => console.warn('Список подарков не загрузился:', e.message)).finally(() => { giftsLoading = null; });
+  return giftsLoading;
+}
+// Превращает сырое событие подарка в { gift, giftId, coins, img, streaking }
+function normGift(d) {
+  const det = d.giftDetails || {}, ext = d.extendedGiftInfo || {};
+  const info = GIFTS.get(String(d.giftId)) || {};
+  const type = det.giftType ?? ext.type ?? info.type;
+  return {
+    gift: det.giftName || ext.name || info.name || `Gift ${d.giftId}`,
+    giftId: d.giftId,
+    coins: det.diamondCount || ext.diamond_count || info.coins || 0,
+    img: det.giftImage?.giftPictureUrl || ext.image?.url_list?.[0] || info.img || '',
+    streaking: type === 1 && !d.repeatEnd // серия ещё идёт — ждём её конца
+  };
+}
 const who = (d) => {
   const u = d?.user || {};
   const pic = u.profilePicture || {};
@@ -130,13 +161,12 @@ async function connectTikTok(r) {
   r.conn = c;
   const emit = (ev) => onEvent(r, ev);
 
-  c.on(WebcastEvent.GIFT, (d) => {
-    const det = d.giftDetails || {}, ext = d.extendedGiftInfo || {};
-    const type = det.giftType ?? ext.type;
-    if (type === 1 && !d.repeatEnd) return; // серия ещё идёт
-    const gift = det.giftName || ext.name || `Gift ${d.giftId}`;
-    if (!r.status.gifts.includes(gift)) setStatus(r, { gifts: [gift, ...r.status.gifts].slice(0, 40) });
-    emit({ type: 'gift', ...who(d), gift, giftId: d.giftId, count: d.repeatCount || 1, coins: det.diamondCount || ext.diamond_count || 0, img: det.giftImage?.giftPictureUrl || ext.image?.url_list?.[0] || '' });
+  c.on(WebcastEvent.GIFT, async (d) => {
+    if (!GIFTS.size) await loadGifts(r.conn?.roomId);
+    const g = normGift(d);
+    if (g.streaking) return;
+    if (!r.status.gifts.includes(g.gift)) setStatus(r, { gifts: [g.gift, ...r.status.gifts].slice(0, 40) });
+    emit({ type: 'gift', ...who(d), gift: g.gift, giftId: g.giftId, count: d.repeatCount || 1, coins: g.coins, img: g.img });
   });
   c.on(WebcastEvent.LIKE, (d) => emit({ type: 'like', ...who(d), likes: d.likeCount || 1, total: d.totalLikeCount || 0 }));
   c.on(WebcastEvent.FOLLOW, (d) => emit({ type: 'follow', ...who(d) }));
@@ -151,17 +181,19 @@ async function connectTikTok(r) {
   });
 
   try {
+    loadGifts(); // список подарков грузим параллельно с подключением
     await c.connect();
     if (r.conn !== c) return;
+    loadGifts(c.roomId);
     setStatus(r, { state: 'live', error: '' });
     console.log(`✔ @${r.id} подключён`);
   } catch (e) {
     if (r.conn !== c) return;
     const offline = e?.name === 'UserOfflineError' || /offline|not live/i.test(e?.message || '');
-    const limit = /rate.?limit|429/i.test(e?.message || '');
+    const limit = /rate.?limit|429|DEVICE_BLOCKED/i.test(e?.message || '');
     const paid = /Business plan|requires a .* plan|pricing/i.test(e?.message || '');
     const msg = paid ? 'Сервис подключения требует платный тариф для этой функции. Сообщи владельцу сайта.' : offline ? 'Стрим сейчас не идёт. Как только начнёшь эфир — подключусь сам.'
-      : limit ? 'TikTok-сервис временно ограничил подключения. Пробую снова через 20 секунд.'
+      : limit ? 'TikTok временно не пустил подключение. Пробую снова через 20 секунд — обычно со 2–3 раза получается.'
       : `Не удалось подключиться: ${e?.message || e}`;
     console.warn(`✖ @${r.id}: ${e?.name || 'Error'}: ${e?.message || e}`);
     setStatus(r, { state: 'offline', error: msg });
@@ -179,13 +211,14 @@ async function diag(u, ext) {
     catch (e) { steps.push({ step: name, ok: false, ms: Date.now() - t0, error: `${e?.name || 'Error'}: ${e?.message || e}`.slice(0, 600), cause: String(e?.exception?.message || e?.cause?.message || '').slice(0, 300) }); return undefined; }
   };
   const c = new TikTokLiveConnection(u, { enableExtendedGiftInfo: !!ext, signApiKey: process.env.EULER_API_KEY || undefined });
+  await step('giftCache', async () => { await loadGifts(); return GIFTS.size; });
   await step('fetchIsLive', () => c.fetchIsLive());
   await step('fetchRoomId', () => c.fetchRoomId());
   const st = await step('connect', () => Promise.race([c.connect(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout 25s')), 25000))]));
   if (st) {
     let got = 0, gift = null;
     c.on(WebcastEvent.CHAT, () => got++); c.on(WebcastEvent.LIKE, () => got++); c.on(WebcastEvent.ROOM_USER, () => got++);
-    c.on(WebcastEvent.GIFT, (d) => { got++; if (!gift) { const det = d.giftDetails || {}; gift = { id: d.giftId, name: det.giftName, coins: det.diamondCount, type: det.giftType, repeatEnd: d.repeatEnd, count: d.repeatCount, keys: Object.keys(d).filter(k => d[k] != null && d[k] !== '' && d[k] !== 0).join(','), detKeys: Object.keys(det).filter(k => det[k]).join(','), raw: JSON.stringify(d, (k, v) => typeof v === 'bigint' ? String(v) : v).slice(0, 2500) }; } });
+    c.on(WebcastEvent.GIFT, (d) => { got++; if (!gift) { const det = d.giftDetails || {}; gift = { norm: normGift(d), id: d.giftId, name: det.giftName, coins: det.diamondCount, type: det.giftType, repeatEnd: d.repeatEnd, count: d.repeatCount, keys: Object.keys(d).filter(k => d[k] != null && d[k] !== '' && d[k] !== 0).join(','), detKeys: Object.keys(det).filter(k => det[k]).join(','), raw: JSON.stringify(d, (k, v) => typeof v === 'bigint' ? String(v) : v).slice(0, 2500) }; } });
     await new Promise((res) => setTimeout(res, 15000));
     steps.push({ step: 'events in 15s', ok: got > 0, value: got, gift });
   }
@@ -306,6 +339,7 @@ if (SELF_URL && process.env.KEEPALIVE !== 'off') {
   console.log('  Не засыпаю: пингую', SELF_URL);
 }
 
+loadGifts();
 server.listen(PORT, HOST, () => {
   console.log(`\n  TikTok Stream FX запущен: http://localhost:${PORT}\n`);
 });
