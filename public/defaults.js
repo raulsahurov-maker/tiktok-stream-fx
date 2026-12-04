@@ -54,7 +54,7 @@ window.FX_DEFAULTS = {
       { id: 'oskemen', name: 'Усть-Каменогорск', gift: "Cake Slice", alias: 'усть-камен, өскемен, оскемен, oskemen', color: '#f18f5e' },
       { id: 'semey', name: 'Семей', gift: "Blow a kiss", alias: 'семей, семипалат, semey', color: '#5ef1ba' },
       { id: 'taraz', name: 'Тараз', gift: "Wink wink", alias: 'тараз, taraz', color: '#e55ef1' },
-      { id: 'turkestan', name: 'Туркестан', gift: "Love you so much", alias: 'туркестан, түркістан, turkestan', color: '#d3f15e' },
+      { id: 'turkestan', name: 'Туркестан', gift: "Glass of Airan, Айран", alias: 'туркестан, түркістан, turkestan', color: '#d3f15e' },
       { id: 'kyzylorda', name: 'Кызылорда', gift: "Lightning Bolt", alias: 'кызылорд, қызылорд, kyzylorda', color: '#5ea8f1' },
       { id: 'kostanay', name: 'Костанай', gift: "It's corn", alias: 'костанай, қостанай, kostanay', color: '#f15e7d' },
       { id: 'petropavl', name: 'Петропавловск', gift: "Snowy Heart", alias: 'петропавл, petropavl', color: '#5ef16b' },

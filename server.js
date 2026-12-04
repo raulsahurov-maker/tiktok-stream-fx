@@ -216,7 +216,7 @@ async function connectTikTok(r) {
     console.log(`✔ @${r.id} подключён`);
   } catch (e) {
     if (r.conn !== c) return;
-    const offline = e?.name === 'UserOfflineError' || /offline|not live/i.test(e?.message || '');
+    const offline = e?.name === 'UserOfflineError' || /offline|not live|isn't online|not online/i.test(e?.message || '');
     const limit = /rate.?limit|429|DEVICE_BLOCKED/i.test(e?.message || '');
     const paid = /Business plan|requires a .* plan|pricing/i.test(e?.message || '');
     const msg = paid ? 'Сервис подключения требует платный тариф для этой функции. Сообщи владельцу сайта.' : offline ? 'Стрим сейчас не идёт. Как только начнёшь эфир — подключусь сам.'
