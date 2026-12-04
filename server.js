@@ -249,6 +249,12 @@ const server = http.createServer((req, res) => {
   let p = decodeURIComponent(url.pathname);
   if (p === '/ping') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok'); }
   if (p === '/' || p === '/index.html') return serveFile(res, path.join(PUB, 'start.html'));
+  if (p === '/gifts.json') {
+    return loadGifts().then(() => {
+      const list = [...GIFTS.entries()].map(([id, g]) => ({ id, name: g.name, coins: g.coins, img: g.img })).sort((a, b) => a.coins - b.coins || a.name.localeCompare(b.name));
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'max-age=600' }); res.end(JSON.stringify(list));
+    });
+  }
   if (p === '/diag') {
     const u = cleanId(url.searchParams.get('u'));
     if (!validId(u)) { res.writeHead(400); return res.end('u=ник'); }
