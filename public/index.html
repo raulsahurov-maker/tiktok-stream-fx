@@ -276,7 +276,10 @@ let quick = false;
 const ST = { offline: 'Не подключено', connecting: 'Подключаюсь…', live: 'В эфире' };
 function connect(){
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?room=${encodeURIComponent(ROOM)}&role=panel`);
+  const sock = ws;
+  const hang = setTimeout(() => { if (sock.readyState !== 1) { quick = true; sock.close(); } }, 3500);
   ws.onopen = () => {
+    clearTimeout(hang);
     let saved = null; try { saved = JSON.parse(ls.get('fxcfg:' + ROOM)); } catch {}
     ws.send(JSON.stringify({ t: 'hello', key: KEY, restore: !!saved, config: saved }));
   };
@@ -295,7 +298,7 @@ function connect(){
     else if (m.t === 'event') logEv(m.ev);
     else if (m.t === 'battle') { bState = m.state; bSkew = (m.now || Date.now()) - Date.now(); renderBStat(); }
   };
-  ws.onclose = () => { $('dot').className = ''; $('stText').textContent = 'Сервер не отвечает — запущен ли server.js?'; setTimeout(connect, quick ? 50 : 2000); quick = false; };
+  ws.onclose = () => { $('dot').className = ''; $('stText').textContent = 'Подключаюсь к серверу…'; setTimeout(connect, quick ? 100 : 1500); quick = false; };
 }
 $('cform').onsubmit = (e) => { e.preventDefault(); send({ t: 'connect' }); };
 $('keyform').onsubmit = (e) => { e.preventDefault(); let v = $('keyin').value.trim(); const mm = v.match(/key=([a-f0-9]+)/i); if (mm) v = mm[1]; if (!v) return; KEY = v; ls.set('fxkey:' + ROOM, KEY); $('keyurl').textContent = location.origin + location.pathname + '?key=' + KEY; quick = true; ws && ws.close(); };

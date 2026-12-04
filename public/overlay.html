@@ -386,13 +386,16 @@ const WSURL = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.hos
 if (local) setInterval(() => fetch('/ping').catch(() => {}), 240000); // не даём бесплатному хостингу уснуть во время стрима
 function connect(){
   const ws = new WebSocket(WSURL);
+  // хостинг иногда «подвешивает» подключение — бросаем его через 3,5 с и пробуем снова
+  const hang = setTimeout(() => { if (ws.readyState !== 1) ws.close(); }, 3500);
+  ws.onopen = () => clearTimeout(hang);
   ws.onmessage = (e) => {
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m.t === 'config') { cfg = { ...window.FX_DEFAULTS, ...m.config, boss: { ...window.FX_DEFAULTS.boss, ...(m.config.boss || {}) } }; if (st.max !== cfg.boss.hp && st.lvl === 1 && st.hp === st.max) { st.max = st.hp = cfg.boss.hp; } renderHud(); }
     else if (m.t === 'event') handle(m.ev);
     else if (m.t === 'reset') reset(m.what);
   };
-  ws.onclose = () => setTimeout(connect, 2000);
+  ws.onclose = () => { clearTimeout(hang); setTimeout(connect, 700); };
 }
 if (local) connect();
 else {

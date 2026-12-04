@@ -299,12 +299,14 @@ function applyConfig(c){
 if (local){
   const connect = () => {
     const ws = new WebSocket(WSURL);
+    const hang = setTimeout(() => { if (ws.readyState !== 1) ws.close(); }, 3500);
+    ws.onopen = () => clearTimeout(hang);
     ws.onmessage = (e) => {
       let m; try { m = JSON.parse(e.data); } catch { return; }
       if (m.t === 'config') applyConfig(m.config);
       else if (m.t === 'battle'){ skew = (m.now || Date.now()) - Date.now(); onBattle(m.kind, m.data || {}, m.state); }
     };
-    ws.onclose = () => setTimeout(connect, 2000);
+    ws.onclose = () => { clearTimeout(hang); setTimeout(connect, 700); };
   };
   connect();
 } else {
