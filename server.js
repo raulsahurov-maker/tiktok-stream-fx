@@ -114,20 +114,27 @@ function persistNow(r) {
 // Список подарков TikTok (номер → название, цена, картинка). Без него подарок приходит только с номером.
 // Берём напрямую у TikTok (бесплатно), кэш общий для всех комнат, обновляется раз в 6 часов.
 const GIFTS = new Map();
-let giftsAt = 0, giftsLoading = null;
-function loadGifts(roomId) {
-  if (GIFTS.size && Date.now() - giftsAt < 6 * 3600 * 1000) return Promise.resolve();
-  if (giftsLoading) return giftsLoading;
-  giftsLoading = (async () => {
-    const url = `https://webcast.tiktok.com/webcast/gift/list/?aid=1988&app_language=en&app_name=tiktok_web&device_platform=web_pc${roomId ? '&room_id=' + roomId : ''}`;
+const giftRooms = new Map(); // roomId|'' → время загрузки
+const giftLoads = new Map(); // roomId|'' → промис
+function loadGifts(roomId, force) {
+  const k = roomId ? String(roomId) : '';
+  const at = giftRooms.get(k) || 0;
+  if (!force && at && Date.now() - at < 6 * 3600 * 1000) return Promise.resolve();
+  if (force && Date.now() - at < 60 * 1000) return Promise.resolve(); // не чаще раза в минуту
+  if (giftLoads.has(k)) return giftLoads.get(k);
+  const pr = (async () => {
+    const url = `https://webcast.tiktok.com/webcast/gift/list/?aid=1988&app_language=en&app_name=tiktok_web&device_platform=web_pc${k ? '&room_id=' + k : ''}`;
     const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36' }, signal: AbortSignal.timeout(15000) });
     const j = await r.json();
-    const list = j?.data?.gifts || [];
-    for (const g of list) GIFTS.set(String(g.id), { name: g.name, coins: g.diamond_count || 0, type: g.type, img: g.image?.url_list?.[0] || g.icon?.url_list?.[0] || '' });
-    if (list.length) giftsAt = Date.now();
-    console.log(`  Список подарков: ${list.length}`);
-  })().catch((e) => console.warn('Список подарков не загрузился:', e.message)).finally(() => { giftsLoading = null; });
-  return giftsLoading;
+    const d = j?.data || {};
+    // подарки комнаты лежат и в общем списке, и в страницах/вкладках панели подарков
+    const list = [...(d.gifts || []), ...((d.pages || []).flatMap((pg) => pg.gifts || []))];
+    for (const g of list) if (g?.id != null) GIFTS.set(String(g.id), { name: String(g.name || '').trim(), coins: g.diamond_count || 0, type: g.type, img: g.image?.url_list?.[0] || g.icon?.url_list?.[0] || '' });
+    giftRooms.set(k, Date.now());
+    console.log(`  Подарки${k ? ' комнаты ' + k : ''}: ${list.length}, всего известно ${GIFTS.size}`);
+  })().catch((e) => console.warn('Список подарков не загрузился:', e.message)).finally(() => giftLoads.delete(k));
+  giftLoads.set(k, pr);
+  return pr;
 }
 // Превращает сырое событие подарка в { gift, giftId, coins, img, streaking }
 function normGift(d) {
@@ -139,6 +146,8 @@ function normGift(d) {
     giftId: d.giftId,
     coins: det.diamondCount || ext.diamond_count || info.coins || 0,
     img: det.giftImage?.giftPictureUrl || ext.image?.url_list?.[0] || info.img || '',
+    known: !!(det.giftName || ext.name || info.name),
+    typeKnown: type != null,
     streaking: type === 1 && !d.repeatEnd // серия ещё идёт — ждём её конца
   };
 }
@@ -169,12 +178,22 @@ async function connectTikTok(r) {
   r.conn = c;
   const emit = (ev) => onEvent(r, ev);
 
-  c.on(WebcastEvent.GIFT, async (d) => {
-    if (!GIFTS.size) await loadGifts(r.conn?.roomId);
+  const pending = new Map();
+  const sendGift = (d) => {
     const g = normGift(d);
-    if (g.streaking) return;
     if (!r.status.gifts.includes(g.gift)) setStatus(r, { gifts: [g.gift, ...r.status.gifts].slice(0, 40) });
     emit({ type: 'gift', ...who(d), gift: g.gift, giftId: g.giftId, count: d.repeatCount || 1, coins: g.coins, img: g.img });
+  };
+  c.on(WebcastEvent.GIFT, async (d) => {
+    let g = normGift(d);
+    if (!g.known) { await loadGifts(c.roomId, true); g = normGift(d); } // незнакомый подарок — подгружаем список этой комнаты
+    if (g.streaking) return;
+    if (g.typeKnown) return sendGift(d);
+    // тип подарка неизвестен: ждём конца серии, чтобы не посчитать её дважды
+    const k = `${d.user?.uniqueId}|${d.giftId}|${d.groupId || ''}`;
+    const prev = pending.get(k); if (prev) clearTimeout(prev);
+    if (d.repeatEnd) { pending.delete(k); return sendGift(d); }
+    pending.set(k, setTimeout(() => { pending.delete(k); sendGift(d); }, 2500));
   });
   c.on(WebcastEvent.LIKE, (d) => emit({ type: 'like', ...who(d), likes: d.likeCount || 1, total: d.totalLikeCount || 0 }));
   c.on(WebcastEvent.FOLLOW, (d) => emit({ type: 'follow', ...who(d) }));
@@ -189,10 +208,10 @@ async function connectTikTok(r) {
   });
 
   try {
-    loadGifts(); // список подарков грузим параллельно с подключением
+    loadGifts(); // общий список подарков — параллельно с подключением
     await c.connect();
     if (r.conn !== c) return;
-    loadGifts(c.roomId);
+    await loadGifts(c.roomId); // подарки именно этой комнаты (региона стримера)
     setStatus(r, { state: 'live', error: '' });
     console.log(`✔ @${r.id} подключён`);
   } catch (e) {
