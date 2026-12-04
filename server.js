@@ -185,11 +185,19 @@ async function diag(u, ext) {
   if (st) {
     let got = 0, gift = null;
     c.on(WebcastEvent.CHAT, () => got++); c.on(WebcastEvent.LIKE, () => got++); c.on(WebcastEvent.ROOM_USER, () => got++);
-    c.on(WebcastEvent.GIFT, (d) => { got++; if (!gift) { const det = d.giftDetails || {}; gift = { name: det.giftName, coins: det.diamondCount, type: det.giftType, repeatEnd: d.repeatEnd, count: d.repeatCount, img: !!det.giftImage?.giftPictureUrl }; } });
+    c.on(WebcastEvent.GIFT, (d) => { got++; if (!gift) { const det = d.giftDetails || {}; gift = { id: d.giftId, name: det.giftName, coins: det.diamondCount, type: det.giftType, repeatEnd: d.repeatEnd, count: d.repeatCount, keys: Object.keys(d).filter(k => d[k] != null && d[k] !== '' && d[k] !== 0).join(','), detKeys: Object.keys(det).filter(k => det[k]).join(','), raw: JSON.stringify(d, (k, v) => typeof v === 'bigint' ? String(v) : v).slice(0, 2500) }; } });
     await new Promise((res) => setTimeout(res, 15000));
     steps.push({ step: 'events in 15s', ok: got > 0, value: got, gift });
   }
   try { c.disconnect(); } catch {}
+  // прямой запрос списка подарков у TikTok, без платного сервиса
+  const rid = c.roomId || steps.find((x) => x.step === 'fetchRoomId')?.value;
+  if (rid) await step('giftListDirect', async () => {
+    const r = await fetch(`https://webcast.tiktok.com/webcast/gift/list/?aid=1988&app_language=en&app_name=tiktok_web&device_platform=web_pc&room_id=${rid}`, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36' } });
+    const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch {}
+    const g = j?.data?.gifts || [];
+    return { status: r.status, len: t.length, gifts: g.length, sample: g.slice(0, 5).map((x) => [x.id, x.name, x.diamond_count]) };
+  });
   const room = rooms.get(u);
   return { user: u, ext: !!ext, room: room ? { state: room.status.state, error: room.status.error, clients: room.clients.size, owner: !!room.keyHash } : null, apiKey: !!process.env.EULER_API_KEY, node: process.version, steps };
 }
