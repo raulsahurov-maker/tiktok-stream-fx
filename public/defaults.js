@@ -40,6 +40,7 @@ window.FX_DEFAULTS = {
     likePenalty: 5000,      // каждые N лайков — минус 1 очко лидеру
     resetGift: 'Галактика, Galaxy',
     cols: 6,                // городов в одном ряду на табло
+    showWins: true,         // таблица «Победы городов» под табло
     chatTeams: true,        // зритель пишет город в чат — его любые подарки идут этому городу (1 монета = 1 очко)
     cities: [
       { id: 'almaty', name: 'Алматы', gift: "Роза, Rose", alias: 'алмат, almaty', color: '#fe2c55' },

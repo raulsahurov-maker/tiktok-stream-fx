@@ -80,6 +80,32 @@ canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index
   <section id="grid"></section>
 
 <style>
+#wins{padding:12px 14px}
+#wins .wh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+#wins .wh b{font:900 clamp(15px,2vw,20px) Unbounded,sans-serif;color:var(--gd);display:inline-flex;gap:8px;align-items:center}
+#wins .wh b svg{width:20px;height:20px}
+#wins .wh span{font-size:12px;color:var(--mute)}
+#winList{display:grid;grid-template-columns:repeat(var(--wcols,5),minmax(0,1fr));gap:6px}
+.wc{display:grid;grid-template-columns:auto 6px minmax(0,1fr) auto;gap:7px;align-items:center;padding:6px 9px;border-radius:10px;background:#ffffff0c;font-size:14px}
+.wc .n{font:900 12px Unbounded,sans-serif;color:var(--mute);min-width:16px;text-align:right}
+.wc i{width:6px;height:20px;border-radius:3px;background:var(--c)}
+.wc .nm2{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wc .w{font:900 16px Unbounded,sans-serif;color:var(--gd);display:inline-flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
+.wc .w svg{width:14px;height:14px}
+.wc.z .w{color:#ffffff55}
+.wc.g1{background:linear-gradient(90deg,#ffc93c40,#ffffff0c)}.wc.g2{background:linear-gradient(90deg,#d9dee833,#ffffff0c)}.wc.g3{background:linear-gradient(90deg,#e08a4f33,#ffffff0c)}
+.wc.got{animation:got 1.6s}
+@keyframes got{20%{transform:scale(1.12);box-shadow:0 0 0 2px var(--gd),0 0 30px var(--gd)}}
+body.only-wins #head,body.only-wins #grid,body.only-wins #foot{display:none}
+body.only-wins #board{width:min(760px,96vw)}
+body.only-wins .wc{font-size:16px;padding:9px 12px}
+</style>
+  <section class="glass" id="wins">
+    <div class="wh"><b><svg viewBox="0 0 16 16"><path d="M4 1h8v5a4 4 0 0 1-8 0zM4 3H1v1.5A2.5 2.5 0 0 0 4 7M12 3h3v1.5A2.5 2.5 0 0 1 12 7M8 10v3M5 15h6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Победы городов</b><span id="winSub">сколько раундов выиграл каждый город</span></div>
+    <div id="winList"></div>
+  </section>
+
+<style>
 #foot{padding:10px 16px;display:grid;gap:6px;font-size:14px}
 #foot .bar{height:9px;border-radius:9px;background:#ffffff18;overflow:hidden}
 #foot .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cy),#7cf9a5);transition:width .4s}
@@ -131,12 +157,14 @@ let skew = 0;
 
 // ---------- масштаб и число колонок под размер источника ----------
 let Z = 1;
+const ONLY_WINS = new URLSearchParams(location.search).get('only') === 'wins';
 function fit(){
   const bd = $('board');
   bd.style.zoom = 1;
   $('grid').style.setProperty('--cols', Math.max(2, Math.min(Number(B().cols) || 6, Math.floor(bd.clientWidth / 100))));
+  $('winList').style.setProperty('--wcols', Math.max(1, Math.min(ONLY_WINS ? 2 : 5, Math.floor(bd.clientWidth / 170))));
   // увеличиваем под размер источника, но так, чтобы всё табло влезло и по высоте
-  Z = Math.max(0.5, Math.min(1.8, innerWidth / 1100, (innerHeight - 16) / bd.offsetHeight));
+  Z = Math.max(0.5, Math.min(1.8, innerWidth / (ONLY_WINS ? 780 : 1100), (innerHeight - 16) / bd.offsetHeight));
   bd.style.zoom = Z;
 }
 addEventListener('resize', fit);
@@ -192,7 +220,7 @@ let lastScene = null;
 function build(){
   $('grid').innerHTML = (B().cities || []).map(c => `<div class="tile" id="t-${esc(c.id)}" style="--c:${esc(c.color)}">
     <div class="lm">${lmSvg(c.id)}</div>
-    <div class="top"><span class="rk"></span><svg class="crown" viewBox="0 0 28 20"><path d="M2 18 4 4l6 6 4-8 4 8 6-6 2 14z" fill="#ffc93c" stroke="#0b0a14" stroke-width="1.5" stroke-linejoin="round"/></svg><span class="cups">${CUP}<b>0</b></span></div>
+    <div class="top"><span class="rk"></span><svg class="crown" viewBox="0 0 28 20"><path d="M2 18 4 4l6 6 4-8 4 8 6-6 2 14z" fill="#ffc93c" stroke="#0b0a14" stroke-width="1.5" stroke-linejoin="round"/></svg></div>
     <div class="nm">${esc(c.name)}</div>
     <div class="bot"><span class="pts">0</span><span class="gf">${esc(giftLabel(c))}</span></div></div>`).join('');
   $('resetTxt').textContent = String(B().resetGift || '').split(',')[0].trim() || 'Галактика';
@@ -213,7 +241,6 @@ function render(noAnim){
     grid.appendChild(el);
     el.querySelector('.rk').textContent = i + 1;
     el.querySelector('.pts').textContent = S.scores[c.id] || 0;
-    el.querySelector('.cups b').textContent = S.wins[c.id] || 0;
     el.classList.toggle('lead', topScore > 0 && leaders.length === 1 && leaders[0] === c);
     el.classList.toggle('zero', !(S.scores[c.id] > 0));
     const im = S.imgs && S.imgs[c.id], g = el.querySelector('.gf');
@@ -224,6 +251,7 @@ function render(noAnim){
     const dx = (a.left - b.left) / Z, dy = (a.top - b.top) / Z;
     if (dx || dy) el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 450, easing: 'cubic-bezier(.3,1.2,.5,1)' });
   });
+  renderWins();
   const lead = (topScore > 0 && leaders.length === 1) ? leaders[0] : null;
   const sc = lead || (topScore > 0 ? leaders[0] : cs[0]);
   if (sc && lastScene !== sc.id){ lastScene = sc.id; $('scene').innerHTML = lmSvg(sc.id, 'xMaxYMax meet'); $('head').style.setProperty('--c', sc.color); }
@@ -232,6 +260,20 @@ function render(noAnim){
   $('likeTxt').textContent = Math.floor(S.likeAcc || 0).toLocaleString('ru') + ' / ' + per.toLocaleString('ru');
   $('likeFill').style.width = Math.min(100, (S.likeAcc || 0) / per * 100) + '%';
   clock();
+}
+function renderWins(){
+  const cs = B().cities || [];
+  $('wins').style.display = (B().showWins === false && !ONLY_WINS) ? 'none' : '';
+  const byW = [...cs].sort((a,b) => (S.wins[b.id]||0) - (S.wins[a.id]||0) || cs.indexOf(a) - cs.indexOf(b));
+  let place = 0, prev = -1;
+  $('winList').innerHTML = byW.map((c, i) => {
+    const w = S.wins[c.id] || 0;
+    if (w !== prev) { place = i + 1; prev = w; }
+    const medal = w > 0 && place <= 3 ? ' g' + place : '';
+    return `<div class="wc${w ? '' : ' z'}${medal}" id="w-${esc(c.id)}" style="--c:${esc(c.color)}"><span class="n">${w ? place : '–'}</span><i></i><span class="nm2">${esc(c.name)}</span><span class="w">${CUP}${w}</span></div>`;
+  }).join('');
+  const total = Object.values(S.wins || {}).reduce((a, b) => a + b, 0);
+  $('winSub').textContent = total ? `всего раундов с победителем: ${total}` : 'пока никто не побеждал';
 }
 let lastSec = -1;
 function clock(){
@@ -269,6 +311,7 @@ function pop(id, text, color, nick){
 }
 const kick = (id, cls) => { const el = $('t-' + id); if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
 function big(text, sub, color, ms = 4200, lm){
+  if (ONLY_WINS) return; // отдельная таблица побед — без больших надписей
   $('big').innerHTML = (lm ? `<div class="lmbig" style="--c:${esc(color)}">${lmSvg(lm, 'xMidYMax meet')}</div>` : '') + `<div class="t" style="--c:${esc(color)}"><strong>${esc(text)}</strong>${sub ? `<span>${esc(sub)}</span>` : ''}</div>`;
   clearTimeout(big.t); big.t = setTimeout(() => $('big').innerHTML = '', ms);
 }
@@ -279,6 +322,7 @@ function onBattle(kind, data, state){
   S = JSON.parse(JSON.stringify(state));
   const c = data.city ? city(data.city) : null;
   render();
+  if (ONLY_WINS){ if (kind === 'win' && c){ const wc = $('w-' + c.id); if (wc) wc.classList.add('got'); SND.win(); } return; }
   if (kind === 'point' && c){
     const r = pop(c.id, '+' + data.n, c.color, data.nick); kick(c.id, 'bump');
     if (r) burst(r.left + r.width / 2, r.top + r.height / 2, c.color, Math.min(60, 12 + data.n * 4));
@@ -286,6 +330,7 @@ function onBattle(kind, data, state){
   } else if (kind === 'penalty' && c){
     kick(c.id, 'shake'); pop(c.id, '−1', '#fe2c55', 'лайки'); SND.minus();
   } else if (kind === 'win' && c){
+    const wc = $('w-' + c.id); if (wc) { wc.classList.add('got'); }
     big(c.name, `побеждает! ${data.score} очк. · побед: ${S.wins[c.id]}`, c.color, 4200, c.id);
     confetti([c.color, '#ffc93c', '#ffffff'], 320);
     for (let i=0;i<6;i++) setTimeout(() => firework(i % 2 ? c.color : '#ffc93c'), i*400);
@@ -309,6 +354,7 @@ function onBattle(kind, data, state){
 // ---------- подключение ----------
 const ROOM = (location.pathname.match(/\/u\/([^/]+)\//) || [])[1] || '';
 const params = new URLSearchParams(location.search);
+if (ONLY_WINS) document.body.classList.add('only-wins');
 const local = !!ROOM && !params.has('demo');
 const WSURL = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?room=${encodeURIComponent(ROOM)}&role=overlay`;
 function applyConfig(c){

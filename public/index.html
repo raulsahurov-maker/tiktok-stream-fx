@@ -114,6 +114,8 @@ aside{display:grid;gap:16px;position:sticky;top:150px}
       <div class="url" style="margin-top:0"><code id="ourl"></code><button id="copy" type="button">Копировать</button></div>
       <p style="margin:12px 0 4px;font-weight:700">Батл городов</p>
       <div class="url" style="margin-top:0"><code id="burl2"></code><button id="bcopy2" type="button">Копировать</button></div>
+      <p style="margin:12px 0 4px;font-weight:700">Победы городов — отдельно (если хочешь поставить в другое место экрана)</p>
+      <div class="url" style="margin-top:0"><code id="wurl"></code><button id="wcopy" type="button">Копировать</button></div>
     </section>
 
     <section class="card" data-tab="fx">
@@ -163,6 +165,7 @@ aside{display:grid;gap:16px;position:sticky;top:150px}
         <label class="check"><input type="checkbox" id="bLoop"> Раунды идут подряд</label>
         <label>Городов в одном ряду<input id="bShow" type="number" min="2" max="10"></label>
         <label class="check"><input type="checkbox" id="bChat"> Город через чат</label>
+        <label class="check"><input type="checkbox" id="bWins"> Таблица побед под табло</label>
       </div>
       <h2 style="margin:16px 0 8px;font-size:15px">Города и их подарки</h2>
       <div id="cities"></div>
@@ -334,7 +337,7 @@ document.querySelectorAll('[data-b]').forEach(b => b.onclick = () => {
 function renderBattle(){
   const b = cfg.battle;
   $('bTitle').value = b.title; $('bDur').value = b.duration; $('bPause').value = b.pause; $('bPts').value = b.pointsPerGift;
-  $('bLikes').value = b.likePenalty; $('bReset').value = b.resetGift; $('bAuto').checked = b.autoStart; $('bLoop').checked = b.autoRestart; $('bShow').value = b.cols || 6; $('bChat').checked = !!b.chatTeams;
+  $('bLikes').value = b.likePenalty; $('bReset').value = b.resetGift; $('bAuto').checked = b.autoStart; $('bLoop').checked = b.autoRestart; $('bShow').value = b.cols || 6; $('bChat').checked = !!b.chatTeams; $('bWins').checked = b.showWins !== false;
   $('cities').innerHTML = b.cities.map((c, i) => `<div class="crow" data-i="${i}"><input data-k="name" value="${esc(c.name)}" placeholder="Город" aria-label="Город"><input data-k="gift" value="${esc(c.gift)}" placeholder="Подарок, например Rose, Роза" aria-label="Подарок"><input data-k="alias" value="${esc(c.alias || '')}" placeholder="Как пишут в чате" aria-label="Как пишут в чате"><input data-k="color" type="color" value="${esc(c.color)}" aria-label="Цвет"><button type="button" class="del" aria-label="Удалить город">✕</button></div>`).join('');
   $('btests').innerHTML = b.cities.map((c, i) => `<button type="button" data-bt="${i}">+1 ${esc(c.name)}</button>`).join('') + '<button type="button" data-bt="likes">+5000 лайков</button><button type="button" data-bt="reset">Галактика</button>';
   renderBStat();
@@ -344,7 +347,7 @@ function readBattle(){
   b.title = $('bTitle').value || 'Батл городов'; b.duration = Math.max(0.5, +$('bDur').value || 4); b.pause = Math.max(3, +$('bPause').value || 15);
   b.pointsPerGift = Math.max(1, +$('bPts').value || 1); b.likePenalty = Math.max(1, +$('bLikes').value || 5000); b.resetGift = $('bReset').value;
   b.autoStart = $('bAuto').checked; b.autoRestart = $('bLoop').checked;
-  b.cols = Math.max(2, Math.min(10, +$('bShow').value || 6)); b.chatTeams = $('bChat').checked;
+  b.cols = Math.max(2, Math.min(10, +$('bShow').value || 6)); b.chatTeams = $('bChat').checked; b.showWins = $('bWins').checked;
 }
 $('resetCities').onclick = () => { readBattle(); cfg.battle.cities = JSON.parse(JSON.stringify(window.FX_DEFAULTS.battle.cities)); renderBattle(); };
 $('cities').addEventListener('input', (e) => { const r = e.target.closest('.crow'); if (r && e.target.dataset.k) cfg.battle.cities[r.dataset.i][e.target.dataset.k] = e.target.value; });
@@ -372,6 +375,8 @@ setInterval(renderBStat, 1000);
 
 // ----- вкладки -----
 $('burl2').textContent = $('burl').textContent;
+$('wurl').textContent = $('burl').textContent + '?only=wins';
+$('wcopy').onclick = async () => { try { await navigator.clipboard.writeText($('wurl').textContent); $('wcopy').textContent = 'Скопировано'; } catch { $('wcopy').textContent = 'Выдели и скопируй'; } setTimeout(() => $('wcopy').textContent = 'Копировать', 1500); };
 $('bcopy2').onclick = async () => { try { await navigator.clipboard.writeText($('burl2').textContent); $('bcopy2').textContent = 'Скопировано'; } catch { $('bcopy2').textContent = 'Выдели и скопируй'; } setTimeout(() => $('bcopy2').textContent = 'Копировать', 1500); };
 const TABS = ['live', 'fx', 'battle', 'boss'];
 function showTab(){
