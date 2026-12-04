@@ -124,7 +124,9 @@ async function connectTikTok(r) {
   disconnectTikTok(r, false);
   r.wanted = true;
   setStatus(r, { state: 'connecting', error: '' });
-  const c = new TikTokLiveConnection(r.id, { enableExtendedGiftInfo: true, signApiKey: process.env.EULER_API_KEY || undefined });
+  // enableExtendedGiftInfo НЕ включаем: у бесплатного сервиса подписи это платная функция, и подключение падает.
+  // Название, цена и картинка подарка и так приходят в giftDetails каждого подарка.
+  const c = new TikTokLiveConnection(r.id, { enableExtendedGiftInfo: process.env.EXTENDED_GIFTS === '1', signApiKey: process.env.EULER_API_KEY || undefined });
   r.conn = c;
   const emit = (ev) => onEvent(r, ev);
 
@@ -157,7 +159,8 @@ async function connectTikTok(r) {
     if (r.conn !== c) return;
     const offline = e?.name === 'UserOfflineError' || /offline|not live/i.test(e?.message || '');
     const limit = /rate.?limit|429/i.test(e?.message || '');
-    const msg = offline ? 'Стрим сейчас не идёт. Как только начнёшь эфир — подключусь сам.'
+    const paid = /Business plan|requires a .* plan|pricing/i.test(e?.message || '');
+    const msg = paid ? 'Сервис подключения требует платный тариф для этой функции. Сообщи владельцу сайта.' : offline ? 'Стрим сейчас не идёт. Как только начнёшь эфир — подключусь сам.'
       : limit ? 'TikTok-сервис временно ограничил подключения. Пробую снова через 20 секунд.'
       : `Не удалось подключиться: ${e?.message || e}`;
     console.warn(`✖ @${r.id}: ${e?.name || 'Error'}: ${e?.message || e}`);
@@ -180,9 +183,11 @@ async function diag(u, ext) {
   await step('fetchRoomId', () => c.fetchRoomId());
   const st = await step('connect', () => Promise.race([c.connect(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout 25s')), 25000))]));
   if (st) {
-    let got = 0; c.on(WebcastEvent.CHAT, () => got++); c.on(WebcastEvent.LIKE, () => got++); c.on(WebcastEvent.GIFT, () => got++); c.on(WebcastEvent.ROOM_USER, () => got++);
-    await new Promise((res) => setTimeout(res, 8000));
-    steps.push({ step: 'events in 8s', ok: got > 0, value: got });
+    let got = 0, gift = null;
+    c.on(WebcastEvent.CHAT, () => got++); c.on(WebcastEvent.LIKE, () => got++); c.on(WebcastEvent.ROOM_USER, () => got++);
+    c.on(WebcastEvent.GIFT, (d) => { got++; if (!gift) { const det = d.giftDetails || {}; gift = { name: det.giftName, coins: det.diamondCount, type: det.giftType, repeatEnd: d.repeatEnd, count: d.repeatCount, img: !!det.giftImage?.giftPictureUrl }; } });
+    await new Promise((res) => setTimeout(res, 15000));
+    steps.push({ step: 'events in 15s', ok: got > 0, value: got, gift });
   }
   try { c.disconnect(); } catch {}
   const room = rooms.get(u);
