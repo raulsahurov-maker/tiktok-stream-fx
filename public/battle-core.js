@@ -1,7 +1,7 @@
 // Логика батла городов. Работает и на сервере (server.js), и в демо-режиме страницы battle.html.
 // getCfg() возвращает настройки батла, emit(kind, data) сообщает о событиях, saved — сохранённое состояние.
 window.BattleCore = function (getCfg, emit, saved) {
-  const s = Object.assign({ running: false, endsAt: 0, nextAt: 0, round: 0, scores: {}, wins: {}, likeAcc: 0, imgs: {}, teams: {} }, saved || {});
+  const s = Object.assign({ running: false, endsAt: 0, nextAt: 0, round: 0, scores: {}, wins: {}, likeAcc: 0, imgs: {}, teams: {}, stopped: false }, saved || {});
   s.teams = s.teams || {};
   const list = (str) => String(str || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
   const matches = (str, ev) => { const n = list(str); return n.includes(String(ev.gift || '').toLowerCase()) || n.includes(String(ev.giftId)); };
@@ -20,11 +20,12 @@ window.BattleCore = function (getCfg, emit, saved) {
     state: () => s,
     start(now) {
       const cfg = getCfg();
-      s.running = true; s.round += 1; s.scores = {}; s.nextAt = 0;
+      s.running = true; s.stopped = false; s.round += 1; s.scores = {}; s.nextAt = 0;
       s.endsAt = now + Math.max(0.1, Number(cfg.duration) || 4) * 60000;
       out('start', { round: s.round });
     },
-    stop() { s.running = false; s.nextAt = 0; out('stop'); },
+    // Стоп: раунд останавливается, и новые раунды сами не начинаются, пока не нажмут «Старт»
+    stop() { s.running = false; s.nextAt = 0; s.stopped = true; out('stop'); },
     finish(now) {
       if (!s.running) return;
       s.running = false;
@@ -32,7 +33,8 @@ window.BattleCore = function (getCfg, emit, saved) {
       if (t.city && !t.tie) { s.wins[t.city.id] = (s.wins[t.city.id] || 0) + 1; out('win', { city: t.city.id, score: t.score }); }
       else out('draw', { score: t.score });
       const cfg = getCfg();
-      s.nextAt = cfg.autoRestart ? now + Math.max(3, Number(cfg.pause) || 15) * 1000 : 0;
+      // следующий раунд сам — только если в этом были подарки (иначе ждём первый подарок)
+      s.nextAt = cfg.autoRestart && !s.stopped && t.score > 0 ? now + Math.max(3, Number(cfg.pause) || 15) * 1000 : 0;
       out('state');
     },
     resetWins(nick) { s.wins = {}; out('resetWins', { nick: nick || '' }); },
@@ -62,7 +64,7 @@ window.BattleCore = function (getCfg, emit, saved) {
       if (!city) return;
       if (ev.img) s.imgs[city.id] = ev.img;
       if (!s.running) {
-        if (!cfg.autoStart || s.nextAt) return; // во время паузы между раундами очки не идут
+        if (!cfg.autoStart || s.nextAt || s.stopped) return; // пауза между раундами или батл остановлен
         api.start(now);
       }
       s.scores[city.id] = (s.scores[city.id] || 0) + n;

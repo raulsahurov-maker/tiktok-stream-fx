@@ -56,7 +56,16 @@ button:hover{background:#ffffff24}
 .crow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1.3fr) 56px 44px;gap:8px;margin-bottom:8px;align-items:center}
 .crow input[type=color]{padding:4px;height:44px}
 #denied[hidden]{display:none!important}
-aside{display:grid;gap:16px;position:sticky;top:16px}
+header{position:sticky;top:0;z-index:20;background:var(--bg);padding:10px 0;border-bottom:1px solid var(--line)}
+#bbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto}
+#bbar span{font-size:14px;color:var(--mute)}#bbar b{color:var(--ink)}
+.stopbtn{background:#3a1520;color:#ffb3c1}.stopbtn:hover{background:#5a1d2c}
+#tabs{flex-basis:100%;display:flex;gap:6px;overflow-x:auto;padding-top:4px}
+#tabs a{flex:none;padding:10px 16px;border-radius:12px;color:var(--mute);text-decoration:none;font-weight:700;background:#ffffff08;min-height:44px;display:flex;align-items:center}
+#tabs a.on{background:var(--cy);color:#04201f}
+#tabs a:focus-visible{outline:2px solid var(--cy)}
+[data-tab][hidden],.tests[hidden],#pvBattleNote[hidden]{display:none!important}
+aside{display:grid;gap:16px;position:sticky;top:150px}
 @media(max-width:980px){aside{position:static}}
 </style>
 </head>
@@ -73,11 +82,18 @@ aside{display:grid;gap:16px;position:sticky;top:16px}
   <header>
     <h1><a href="/" style="color:inherit;text-decoration:none">Stream FX</a></h1>
     <div id="status"><span id="dot"></span><span id="stText">Не подключено</span></div>
+    <div id="bbar"><span>Батл: <b id="bbarTxt">—</b></span><button type="button" class="pri" data-b="start">Старт</button><button type="button" class="stopbtn" data-b="stop">Стоп</button></div>
+    <nav id="tabs" class="scroll" role="tablist">
+      <a href="#live" data-t="live">Эфир и ссылки</a>
+      <a href="#fx" data-t="fx">Эффекты за подарки</a>
+      <a href="#battle" data-t="battle">Батл городов</a>
+      <a href="#boss" data-t="boss">Босс, цели, звук</a>
+    </nav>
   </header>
 
   <main style="display:grid;gap:16px">
-    <section class="card">
-      <h2>1. Подключение к стриму</h2>
+    <section class="card" data-tab="live">
+      <h2>Подключение к стриму</h2>
       <form class="row" id="cform">
         <input id="uname" readonly aria-label="Ник в TikTok">
         <button class="pri" type="submit">Подключить</button>
@@ -91,21 +107,24 @@ aside{display:grid;gap:16px;position:sticky;top:16px}
       </details>
     </section>
 
-    <section class="card">
-      <h2>2. Оверлей для OBS / TikTok LIVE Studio</h2>
+    <section class="card" data-tab="live">
+      <h2>Ссылки для OBS / TikTok LIVE Studio</h2>
       <p class="mute" style="margin:0">Добавь источник «Браузер» (Browser source) с этой ссылкой, размер 1080×1920 для вертикального стрима или 1920×1080 для горизонтального.</p>
-      <div class="url"><code id="ourl"></code><button id="copy" type="button">Копировать</button></div>
+      <p style="margin:12px 0 4px;font-weight:700">Эффекты за подарки, босс, цели</p>
+      <div class="url" style="margin-top:0"><code id="ourl"></code><button id="copy" type="button">Копировать</button></div>
+      <p style="margin:12px 0 4px;font-weight:700">Батл городов</p>
+      <div class="url" style="margin-top:0"><code id="burl2"></code><button id="bcopy2" type="button">Копировать</button></div>
     </section>
 
-    <section class="card">
-      <div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 style="margin:0">3. Что происходит за подарки</h2><span id="saved">Сохранено</span></div>
+    <section class="card" data-tab="fx">
+      <div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 style="margin:0">Что происходит за подарки</h2><span id="saved">Сохранено</span></div>
       <p class="mute" style="margin:0 0 12px">«Условие» для подарка — названия через запятую (например <b>Rose, Роза</b>) или <b>*</b> — любой подарок. «Мин. монет» — сколько монет за раз нужно, чтобы сработало. В тексте можно писать {nick}, {gift}, {count}, {coins}, {text}.</p>
       <div id="rules"></div>
       <div class="row"><button type="button" id="addRule">+ Добавить правило</button><button type="button" class="pri" id="save">Сохранить</button><button type="button" id="restore">Вернуть стандартные</button></div>
     </section>
 
-    <section class="card">
-      <h2>4. Босс, цели и звук</h2>
+    <section class="card" data-tab="boss">
+      <h2>Босс, цели и звук</h2>
       <div class="grid2">
         <label class="check"><input type="checkbox" id="bossOn"> Показывать босса</label>
         <label>Имя босса<input id="bossName"></label>
@@ -122,14 +141,14 @@ aside{display:grid;gap:16px;position:sticky;top:16px}
       <div class="row"><button type="button" class="pri" id="save2">Сохранить</button><button type="button" data-reset="boss">Сбросить босса</button><button type="button" data-reset="likes">Сбросить лайки</button><button type="button" data-reset="top">Сбросить топ</button></div>
     </section>
 
-    <section class="card">
-      <h2>5. Батл городов</h2>
+    <section class="card" data-tab="battle">
+      <h2>Батл городов</h2>
       <p class="mute" style="margin:0">Отдельный оверлей: <code id="burl"></code> <button type="button" id="bcopy" style="min-height:36px">Копировать</button></p>
       <div id="bstat" class="bstat"></div>
       <div class="row" style="margin:10px 0 14px">
         <button type="button" class="pri" data-b="start">Начать раунд</button>
         <button type="button" data-b="finish">Завершить сейчас</button>
-        <button type="button" data-b="stop">Стоп</button>
+        <button type="button" class="stopbtn" data-b="stop">Стоп</button>
         <button type="button" data-b="resetRound">Обнулить очки</button>
         <button type="button" data-b="resetWins">Сбросить все победы</button>
       </div>
@@ -142,7 +161,7 @@ aside{display:grid;gap:16px;position:sticky;top:16px}
         <label>Подарок сброса побед<input id="bReset"></label>
         <label class="check"><input type="checkbox" id="bAuto"> Подарок запускает раунд</label>
         <label class="check"><input type="checkbox" id="bLoop"> Раунды идут подряд</label>
-        <label>Городов крупно на экране<input id="bShow" type="number" min="1" max="20"></label>
+        <label>Городов в одном ряду<input id="bShow" type="number" min="2" max="10"></label>
         <label class="check"><input type="checkbox" id="bChat"> Город через чат</label>
       </div>
       <h2 style="margin:16px 0 8px;font-size:15px">Города и их подарки</h2>
@@ -155,9 +174,10 @@ aside{display:grid;gap:16px;position:sticky;top:16px}
 
   <aside>
     <section class="card">
-      <h2>Превью и тест</h2>
+      <h2 id="pvTitle">Превью и тест</h2>
       <div id="preview"><iframe id="pv" title="Превью оверлея"></iframe></div>
       <div class="tests" id="tests"></div>
+      <p class="mute" id="pvBattleNote" hidden style="margin:10px 0 0">Тестовые подарки для батла — в разделе «Батл городов» слева.</p>
     </section>
     <section class="card">
       <h2>Подарки на этом стриме</h2>
@@ -314,7 +334,7 @@ document.querySelectorAll('[data-b]').forEach(b => b.onclick = () => {
 function renderBattle(){
   const b = cfg.battle;
   $('bTitle').value = b.title; $('bDur').value = b.duration; $('bPause').value = b.pause; $('bPts').value = b.pointsPerGift;
-  $('bLikes').value = b.likePenalty; $('bReset').value = b.resetGift; $('bAuto').checked = b.autoStart; $('bLoop').checked = b.autoRestart; $('bShow').value = b.show || 8; $('bChat').checked = !!b.chatTeams;
+  $('bLikes').value = b.likePenalty; $('bReset').value = b.resetGift; $('bAuto').checked = b.autoStart; $('bLoop').checked = b.autoRestart; $('bShow').value = b.cols || 6; $('bChat').checked = !!b.chatTeams;
   $('cities').innerHTML = b.cities.map((c, i) => `<div class="crow" data-i="${i}"><input data-k="name" value="${esc(c.name)}" placeholder="Город" aria-label="Город"><input data-k="gift" value="${esc(c.gift)}" placeholder="Подарок, например Rose, Роза" aria-label="Подарок"><input data-k="alias" value="${esc(c.alias || '')}" placeholder="Как пишут в чате" aria-label="Как пишут в чате"><input data-k="color" type="color" value="${esc(c.color)}" aria-label="Цвет"><button type="button" class="del" aria-label="Удалить город">✕</button></div>`).join('');
   $('btests').innerHTML = b.cities.map((c, i) => `<button type="button" data-bt="${i}">+1 ${esc(c.name)}</button>`).join('') + '<button type="button" data-bt="likes">+5000 лайков</button><button type="button" data-bt="reset">Галактика</button>';
   renderBStat();
@@ -324,7 +344,7 @@ function readBattle(){
   b.title = $('bTitle').value || 'Батл городов'; b.duration = Math.max(0.5, +$('bDur').value || 4); b.pause = Math.max(3, +$('bPause').value || 15);
   b.pointsPerGift = Math.max(1, +$('bPts').value || 1); b.likePenalty = Math.max(1, +$('bLikes').value || 5000); b.resetGift = $('bReset').value;
   b.autoStart = $('bAuto').checked; b.autoRestart = $('bLoop').checked;
-  b.show = Math.max(1, Math.min(20, +$('bShow').value || 8)); b.chatTeams = $('bChat').checked;
+  b.cols = Math.max(2, Math.min(10, +$('bShow').value || 6)); b.chatTeams = $('bChat').checked;
 }
 $('resetCities').onclick = () => { readBattle(); cfg.battle.cities = JSON.parse(JSON.stringify(window.FX_DEFAULTS.battle.cities)); renderBattle(); };
 $('cities').addEventListener('input', (e) => { const r = e.target.closest('.crow'); if (r && e.target.dataset.k) cfg.battle.cities[r.dataset.i][e.target.dataset.k] = e.target.value; });
@@ -339,14 +359,31 @@ $('btests').onclick = (e) => {
 function renderBStat(){
   if (!bState) return;
   const now = Date.now() + bSkew;
-  let head;
-  if (bState.running){ const l = Math.max(0, Math.ceil((bState.endsAt - now)/1000)); head = `Раунд ${bState.round} идёт · осталось ${Math.floor(l/60)}:${String(l%60).padStart(2,'0')}`; }
-  else if (bState.nextAt) head = `Пауза · следующий раунд через ${Math.max(0, Math.ceil((bState.nextAt - now)/1000))} с`;
-  else head = 'Раунд не идёт';
+  let head, short;
+  if (bState.running){ const l = Math.max(0, Math.ceil((bState.endsAt - now)/1000)); const t = `${Math.floor(l/60)}:${String(l%60).padStart(2,'0')}`; head = `Раунд ${bState.round} идёт · осталось ${t}`; short = `раунд ${bState.round} · ${t}`; }
+  else if (bState.nextAt){ const l = Math.max(0, Math.ceil((bState.nextAt - now)/1000)); head = `Пауза · следующий раунд через ${l} с`; short = `пауза ${l} с`; }
+  else if (bState.stopped){ head = 'Батл остановлен. Нажми «Старт», чтобы начать раунд'; short = 'остановлен'; }
+  else { head = 'Раунд не идёт. Начнётся с первого подарка за город или по кнопке «Старт»'; short = 'ждёт подарка'; }
+  $('bbarTxt').textContent = short;
   $('bstat').innerHTML = `<p class="mute" style="grid-column:1/-1;margin:0">${esc(head)} · лайков до штрафа: ${Math.floor(bState.likeAcc || 0)} / ${cfg.battle.likePenalty}</p>` +
     cfg.battle.cities.map(c => `<div style="--c:${esc(c.color)}">${esc(c.name)}<b>${bState.scores[c.id] || 0}</b><span class="mute">побед: ${bState.wins[c.id] || 0}</span></div>`).join('');
 }
 setInterval(renderBStat, 1000);
+
+// ----- вкладки -----
+$('burl2').textContent = $('burl').textContent;
+$('bcopy2').onclick = async () => { try { await navigator.clipboard.writeText($('burl2').textContent); $('bcopy2').textContent = 'Скопировано'; } catch { $('bcopy2').textContent = 'Выдели и скопируй'; } setTimeout(() => $('bcopy2').textContent = 'Копировать', 1500); };
+const TABS = ['live', 'fx', 'battle', 'boss'];
+function showTab(){
+  const t = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'live';
+  document.querySelectorAll('main [data-tab]').forEach(el => el.hidden = el.dataset.tab !== t);
+  document.querySelectorAll('#tabs a').forEach(a => { a.classList.toggle('on', a.dataset.t === t); a.setAttribute('aria-selected', a.dataset.t === t); });
+  const want = t === 'battle' ? 'battle.html' : 'overlay.html';
+  if (!$('pv').src.endsWith(want)) $('pv').src = want;
+  $('pvTitle').textContent = t === 'battle' ? 'Превью батла' : 'Превью и тест';
+  $('tests').hidden = t === 'battle'; $('pvBattleNote').hidden = t !== 'battle';
+}
+addEventListener('hashchange', showTab); showTab();
 
 renderRules(); renderSettings(); renderBattle(); connect();
 }

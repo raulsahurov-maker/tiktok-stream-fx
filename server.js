@@ -53,7 +53,7 @@ function getRoom(id, create) {
     clients: new Set(),
     conn: null, wanted: false, retryTimer: null, lastActive: Date.now(), saveT: null
   };
-  const savedBattle = saved?.battle ? { wins: saved.battle.wins || {}, round: saved.battle.round || 0, imgs: saved.battle.imgs || {}, teams: saved.battle.teams || {} } : null;
+  const savedBattle = saved?.battle ? { wins: saved.battle.wins || {}, round: saved.battle.round || 0, imgs: saved.battle.imgs || {}, teams: saved.battle.teams || {}, stopped: !!saved.battle.stopped } : null;
   r.battle = ctx.window.BattleCore(() => r.config.battle, (kind, data, state) => {
     send(r, { t: 'battle', kind, data, state, now: Date.now() });
     persist(r);
@@ -66,7 +66,7 @@ function persist(r) {
   clearTimeout(r.saveT);
   r.saveT = setTimeout(() => {
     const st = r.battle.state();
-    const data = { keyHash: r.keyHash, config: r.config, battle: { wins: st.wins, round: st.round, imgs: st.imgs, teams: st.teams } };
+    const data = { keyHash: r.keyHash, config: r.config, battle: { wins: st.wins, round: st.round, imgs: st.imgs, teams: st.teams, stopped: st.stopped } };
     fs.writeFile(roomFile(r.id), JSON.stringify(data), () => {});
   }, 1000);
 }
@@ -99,7 +99,7 @@ setInterval(() => {
 }, 250);
 function persistNow(r) {
   const st = r.battle.state();
-  try { fs.writeFileSync(roomFile(r.id), JSON.stringify({ keyHash: r.keyHash, config: r.config, battle: { wins: st.wins, round: st.round, imgs: st.imgs, teams: st.teams } })); } catch {}
+  try { fs.writeFileSync(roomFile(r.id), JSON.stringify({ keyHash: r.keyHash, config: r.config, battle: { wins: st.wins, round: st.round, imgs: st.imgs, teams: st.teams, stopped: st.stopped } })); } catch {}
 }
 
 // ---------- TikTok LIVE ----------
