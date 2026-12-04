@@ -134,7 +134,7 @@ let Z = 1;
 function fit(){
   const bd = $('board');
   bd.style.zoom = 1;
-  $('grid').style.setProperty('--cols', Math.max(2, Math.min(Number(B().cols) || 6, Math.floor(bd.clientWidth / 140))));
+  $('grid').style.setProperty('--cols', Math.max(2, Math.min(Number(B().cols) || 6, Math.floor(bd.clientWidth / 100))));
   // увеличиваем под размер источника, но так, чтобы всё табло влезло и по высоте
   Z = Math.max(0.5, Math.min(1.8, innerWidth / 1100, (innerHeight - 16) / bd.offsetHeight));
   bd.style.zoom = Z;
