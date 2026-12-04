@@ -245,6 +245,16 @@ wss.on('connection', (ws, req) => {
 // пинг, чтобы обрывы соединений замечались
 setInterval(() => wss.clients.forEach((ws) => { if (ws.readyState === 1) ws.ping(); }), 30000);
 
+// ---------- не даём бесплатному Render уснуть ----------
+// Render усыпляет сервис без входящих запросов ~15 минут. Сервер сам заходит на свой внешний адрес каждые 10 минут.
+const SELF_URL = process.env.KEEPALIVE_URL || process.env.RENDER_EXTERNAL_URL;
+if (SELF_URL && process.env.KEEPALIVE !== 'off') {
+  const ping = () => fetch(SELF_URL.replace(/\/$/, '') + '/ping').catch((e) => console.warn('keepalive:', e.message));
+  setInterval(ping, 10 * 60 * 1000);
+  setTimeout(ping, 30 * 1000);
+  console.log('  Не засыпаю: пингую', SELF_URL);
+}
+
 server.listen(PORT, HOST, () => {
   console.log(`\n  TikTok Stream FX запущен: http://localhost:${PORT}\n`);
 });
