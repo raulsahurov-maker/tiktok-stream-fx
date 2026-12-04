@@ -210,7 +210,7 @@ wss.on('connection', (ws, req) => {
   const id = cleanId(q.get('room'));
   if (!validId(id)) return ws.close(1008, 'bad room');
   const role = q.get('role') === 'panel' ? 'panel' : 'overlay';
-  const r = getRoom(id, role === 'panel');
+  const r = getRoom(id, true); // оверлей тоже создаёт комнату: после перезапуска сервера OBS подключится сам
   if (!r) { ws.send(JSON.stringify({ t: 'noroom' })); return ws.close(); }
   ws.isOwner = false;
   r.clients.add(ws); r.lastActive = Date.now();
